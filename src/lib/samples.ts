@@ -73,26 +73,42 @@ function person(random: Random) {
   return { first, last, name: `${first} ${last}`, email: `${plain(first)}.${plain(last)}@example.com` };
 }
 
+/** One order by one customer. Stripe and Shopify each tell their side of it. */
+export type Purchase = ReturnType<typeof makePurchase>;
+
+export function makePurchase(random: Random = Math.random) {
+  const items = Array.from({ length: between(random, 1, 4) }, () => {
+    const [title, cents] = pick(random, PRODUCTS);
+    return { title, cents, quantity: between(random, 1, 2) };
+  });
+  return {
+    who: person(random),
+    orderNumber: between(random, 1040, 9860),
+    items,
+    totalCents: items.reduce((sum, item) => sum + item.cents * item.quantity, 0),
+  };
+}
+
 export function makeSample(
   source: SampleSource,
   type: string,
   random: Random = Math.random,
   at: Date = new Date(),
+  purchase: Purchase = makePurchase(random),
 ): Sample {
   switch (source) {
     case "stripe":
-      return stripe(type, random, at);
+      return stripe(type, random, at, purchase);
     case "shopify":
-      return shopify(type, random, at);
+      return shopify(type, random, at, purchase);
     case "github":
       return github(type, random, at);
   }
 }
 
-function stripe(type: string, random: Random, at: Date): Sample {
-  const who = person(random);
-  const amount = pick(random, PRODUCTS)[1] * between(random, 1, 3);
-  const order = `#${between(random, 1040, 9860)}`;
+function stripe(type: string, random: Random, at: Date, purchase: Purchase): Sample {
+  const { who, totalCents: amount } = purchase;
+  const order = `#${purchase.orderNumber}`;
   const created = Math.floor(at.getTime() / 1000);
   const customer = `cus_${token(random, 14)}`;
 
@@ -170,7 +186,7 @@ function stripe(type: string, random: Random, at: Date): Sample {
   };
 }
 
-function shopify(type: string, random: Random, at: Date): Sample {
+function shopify(type: string, random: Random, at: Date, purchase: Purchase): Sample {
   const headers = {
     "x-shopify-topic": type,
     "x-shopify-webhook-id": uuid(random),
@@ -184,7 +200,7 @@ function shopify(type: string, random: Random, at: Date): Sample {
     return { source: "shopify", type, headers, body: product(random, at) };
   }
 
-  const who = person(random);
+  const { who, orderNumber: number } = purchase;
   const address = {
     first_name: who.first,
     last_name: who.last,
@@ -194,21 +210,7 @@ function shopify(type: string, random: Random, at: Date): Sample {
     zip: String(between(random, 10000, 98999)),
     phone: null,
   };
-  const items = Array.from({ length: between(random, 1, 4) }, () => {
-    const [title, price] = pick(random, PRODUCTS);
-    return {
-      id: between(random, 1e12, 9e12),
-      title,
-      quantity: between(random, 1, 2),
-      price: money(price),
-      sku: `FT-${between(random, 100, 999)}`,
-      requires_shipping: true,
-      taxable: true,
-      fulfillment_status: null,
-    };
-  });
-  const total = items.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
-  const number = between(random, 1040, 9860);
+  const total = money(purchase.totalCents);
 
   return {
     source: "shopify",
@@ -223,13 +225,22 @@ function shopify(type: string, random: Random, at: Date): Sample {
       updated_at: at.toISOString(),
       cancelled_at: type === "orders/cancelled" ? at.toISOString() : null,
       currency: "USD",
-      subtotal_price: total.toFixed(2),
-      total_price: total.toFixed(2),
+      subtotal_price: total,
+      total_price: total,
       total_tax: "0.00",
       financial_status: type === "orders/create" ? "pending" : "paid",
       fulfillment_status: null,
       customer: { id: between(random, 7e12, 8e12), email: who.email, first_name: who.first, last_name: who.last },
-      line_items: items,
+      line_items: purchase.items.map((item) => ({
+        id: between(random, 1e12, 9e12),
+        title: item.title,
+        quantity: item.quantity,
+        price: money(item.cents),
+        sku: `FT-${between(random, 100, 999)}`,
+        requires_shipping: true,
+        taxable: true,
+        fulfillment_status: null,
+      })),
       shipping_address: address,
       billing_address: address,
       note: null,

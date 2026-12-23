@@ -12,6 +12,7 @@ const schema = z.object({
   APP_URL: z.url().optional(),
   DELIVERY_MODE: z.enum(["worker", "serverless"]).optional(),
   WORKER_SECRET: secret,
+  CRON_SECRET: secret,
 
   RELAY_PASSWORD: z.string().min(1).optional(),
   RELAY_SIGNING_SECRET: secret,

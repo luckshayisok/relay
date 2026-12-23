@@ -7,6 +7,9 @@ const LOGIN = "postgres";
 
 export const urlFor = (port: number, database: string) => `postgresql://${LOGIN}:${LOGIN}@127.0.0.1:${port}/${database}`;
 
+/** The database `npm run dev` starts when DATABASE_URL isn't set. */
+export const devDatabase = () => ({ port: Number(process.env.LOCAL_POSTGRES_PORT ?? 54329), name: "relay" });
+
 /**
  * A real Postgres that comes with `npm install`, so nobody has to set one up.
  * Only for development and tests.
