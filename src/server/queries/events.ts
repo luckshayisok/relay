@@ -98,7 +98,8 @@ export async function failedDeliveryIds(which: { eventIds: string[] } | { filter
     "eventIds" in which ? Prisma.sql`event.id = ANY(${which.eventIds})` : conditions(which.filter);
   const rows = await db.$queryRaw<{ id: string }[]>`
     SELECT current_delivery.id FROM current_delivery JOIN event ON event.id = current_delivery.event_id
-    WHERE current_delivery.status = 'failed' AND ${condition}`;
+    WHERE current_delivery.status = 'failed' AND ${condition}
+    ORDER BY event.received_at, event.id`;
   return rows.map(({ id }) => id);
 }
 
@@ -140,7 +141,8 @@ export async function listSources(): Promise<string[]> {
 
 /** Everything about one event, including deliveries that a replay replaced. */
 export async function getEvent(id: string) {
-  const [event, states] = await Promise.all([
+  // One snapshot for both. Otherwise a replay that lands in between leaves a delivery without a state.
+  const [event, states] = await db.$transaction([
     db.event.findUnique({
       where: { id },
       include: {
@@ -151,7 +153,7 @@ export async function getEvent(id: string) {
       },
     }),
     db.$queryRaw<{ id: string; state: DeliveryState }[]>`SELECT id, state FROM current_delivery WHERE event_id = ${id}`,
-  ]);
+  ], { isolationLevel: "RepeatableRead" });
   if (!event) return null;
 
   const stateOf = new Map(states.map(({ id, state }) => [id, state]));
