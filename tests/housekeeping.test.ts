@@ -3,7 +3,7 @@ import { POST as runTidy } from "@/app/api/tidy/route";
 import { POST as runWorker } from "@/app/api/worker/run/route";
 import { STATE_FILTERS, type StateFilter } from "@/lib/states";
 import { hasBearer } from "@/server/authorized";
-import { db } from "@/server/db";
+import { db, withEncryption } from "@/server/db";
 import { resetDemo } from "@/server/demo";
 import { openOutages, settledOutages, singleFailures } from "@/server/queries/attention";
 import { countEvents } from "@/server/queries/events";
@@ -85,6 +85,13 @@ describe("the demo", () => {
 });
 
 describe("who gets in", () => {
+  test("the connection to a database elsewhere is encrypted, even if its address doesn't ask for that", () => {
+    const elsewhere = "postgresql://postgres.abc:pa%23ss@aws-0-eu.pooler.example.com:6543/postgres";
+    expect(withEncryption(elsewhere)).toBe(`${elsewhere}?sslmode=no-verify`);
+    expect(withEncryption(`${elsewhere}?sslmode=verify-full`)).toBe(`${elsewhere}?sslmode=verify-full`);
+    expect(withEncryption("postgresql://me:me@127.0.0.1:5432/relay")).toBe("postgresql://me:me@127.0.0.1:5432/relay");
+  });
+
   test("a session is only good for the password it was made with, and expires", () => {
     vi.useFakeTimers();
     const token = newSession("correct horse");
