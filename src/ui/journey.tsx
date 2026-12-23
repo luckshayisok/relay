@@ -148,7 +148,7 @@ function Tries({ delivery, app, endState }: { delivery: Delivery; app: string; e
       {folded.length > 0 && (
         <li>
           <details className="group">
-            <summary className="ml-24 list-none py-2 text-sm text-action underline underline-offset-4 group-open:hidden">
+            <summary className="ml-22 list-none py-2 text-sm text-action underline underline-offset-4 group-open:hidden">
               Show {folded.length} more tries{labels.size === 1 && `, all ${[...labels][0]}`}
             </summary>
             <ol>{folded.map(row)}</ol>
@@ -157,7 +157,7 @@ function Tries({ delivery, app, endState }: { delivery: Delivery; app: string; e
       )}
       {folded.length > 0 && attempts.slice(-4).map(row)}
       {endState === "retrying" && (
-        <li className="grid grid-cols-[4.5rem_1.5rem_1fr] text-sm">
+        <li className="grid grid-cols-[4rem_1.5rem_1fr] text-sm">
           <span />
           <Wait seconds={null} />
           <span className="py-1 text-soft">
@@ -189,13 +189,13 @@ function Try({ attempt, before, app, mark }: { attempt: Attempt; before?: Attemp
   return (
     <li>
       {before && (
-        <div className="grid h-6 grid-cols-[4.5rem_1.5rem_1fr]" aria-hidden>
+        <div className="grid h-6 grid-cols-[4rem_1.5rem_1fr]" aria-hidden>
           <span />
           <Wait seconds={(attempt.startedAt.getTime() - (before.completedAt ?? before.startedAt).getTime()) / 1000} />
         </div>
       )}
       <details className="group rounded-sm open:bg-well">
-        <summary className="grid list-none grid-cols-[4.5rem_1.5rem_1fr_auto_1.25rem] items-center py-1 hover:bg-well">
+        <summary className="grid list-none grid-cols-[4rem_1.5rem_1fr_auto_1.25rem] items-center py-1 hover:bg-well">
           <span className="text-sm text-soft">
             <Time at={attempt.startedAt} as="clock" />
           </span>
@@ -209,7 +209,7 @@ function Try({ attempt, before, app, mark }: { attempt: Attempt; before?: Attemp
           <span className="pr-1 text-sm text-soft tabular-nums">{attempt.durationMs !== null && millis(attempt.durationMs)}</span>
           <ChevronRight size={16} aria-hidden className="text-soft transition-transform group-open:rotate-90" />
         </summary>
-        <div className="space-y-4 px-3 pt-2 pb-4 sm:pl-25">
+        <div className="space-y-4 px-3 pt-2 pb-4 sm:pl-23">
           {attempt.outcome !== "delivered" && (
             <p>
               {what} {look && <span className="text-soft">{look}</span>}

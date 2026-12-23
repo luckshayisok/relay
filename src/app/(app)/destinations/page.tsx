@@ -31,9 +31,9 @@ export default async function Destinations() {
             {destinations.map((destination) => (
               <li
                 key={destination.id}
-                className="grid grid-cols-2 items-start gap-x-8 gap-y-4 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_18rem_repeat(3,5.5rem)]"
+                className="grid grid-cols-3 items-start gap-x-4 gap-y-4 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_18rem_repeat(3,5.5rem)] lg:gap-x-8"
               >
-                <div className="col-span-2 min-w-0 lg:col-span-1">
+                <div className="col-span-3 min-w-0 lg:col-span-1">
                   <Link href={`/destinations/${destination.id}`} className="block truncate text-lg hover:underline hover:underline-offset-4">
                     {destination.name}
                   </Link>
@@ -41,7 +41,7 @@ export default async function Destinations() {
                     <HealthLabel {...destination} />
                   </p>
                 </div>
-                <div className="col-span-2 lg:col-span-1">
+                <div className="col-span-3 lg:col-span-1">
                   <TryHistory history={destination.history} />
                 </div>
                 <Figure name="Tries accepted" value={destination.successRate === null ? "None yet" : percent(destination.successRate)} />

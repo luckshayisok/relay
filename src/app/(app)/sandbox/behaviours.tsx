@@ -50,7 +50,7 @@ function App({ app: { id, name, paused, timeoutMs, behaviour } }: { app: Simulat
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-      <span className="min-w-32 flex-1">
+      <span className="min-w-28 flex-1">
         {name}
         {paused && <span className="block text-sm text-soft">Paused, so nothing goes out to it</span>}
       </span>

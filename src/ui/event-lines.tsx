@@ -18,13 +18,13 @@ export function EventLines({ events }: { events: EventRow[] }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate">{event.type}</span>
-              <span className="flex justify-between gap-3 text-sm text-soft">
-                <span className="truncate">{event.customer ?? event.reference}</span>
-                <span className="tabular-nums">{money(event.amount, event.currency)}</span>
-              </span>
+              <span className="block truncate text-sm text-soft">{event.customer ?? event.reference}</span>
             </span>
-            <span className="text-sm leading-6 text-soft">
-              <Time at={event.receivedAt} as="minute" />
+            <span className="text-right text-sm text-soft tabular-nums">
+              <span className="block leading-6">
+                <Time at={event.receivedAt} as="minute" />
+              </span>
+              {money(event.amount, event.currency)}
             </span>
           </Link>
         </li>

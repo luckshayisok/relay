@@ -55,7 +55,7 @@ export function HeaderList({ headers }: { headers: unknown }) {
   return (
     <dl className="font-mono text-sm">
       {entries.map(([name, value]) => (
-        <div key={name} className="grid gap-x-3 py-0.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div key={name} className="grid grid-cols-1 gap-x-3 py-0.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <dt className="text-soft [overflow-wrap:anywhere]">{name}</dt>
           <dd className="max-sm:pl-3 [overflow-wrap:anywhere]">{value}</dd>
         </div>

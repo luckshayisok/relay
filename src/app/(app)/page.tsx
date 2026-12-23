@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
 import Link from "next/link";
-import { count, percent } from "@/lib/format";
+import { count } from "@/lib/format";
 import { openOutages, singleFailures } from "@/server/queries/attention";
 import { listDestinations } from "@/server/queries/destinations";
 import { listEvents } from "@/server/queries/events";
 import { getRegister, hasAnyEvents, stalledSince, type Window, WINDOWS } from "@/server/queries/overview";
+import { ButtonLink } from "@/ui/button";
 import { EventLines } from "@/ui/event-lines";
 import { HealthLabel } from "@/ui/health";
 import { SectionHeading, Sheet } from "@/ui/layout";
@@ -13,8 +13,6 @@ import { TryHistory } from "@/ui/try-history";
 import { IngestAddresses } from "./destinations/ingest-addresses";
 import { Ledger } from "./ledger";
 import { Verdict } from "./verdict";
-
-export const metadata: Metadata = { title: "Overview" };
 
 const WINDOW_NAMES: Record<Window, string> = { "1h": "hour", "24h": "24 hours", "7d": "7 days" };
 
@@ -30,13 +28,13 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
     listDestinations(),
     listEvents({}, { size: 7 }),
   ]);
-  if (register.total === 0 && !(await hasAnyEvents())) return <NothingYet />;
+  if (register.total === 0 && !(await hasAnyEvents())) return <NothingYet hasDestination={destinations.length > 0} />;
 
   return (
     <>
       <Verdict register={register} during={WINDOW_NAMES[window]} outages={outages} singles={singles} stalled={stalled} destinations={destinations} />
 
-      <section aria-labelledby="register" className="grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <section aria-labelledby="register" className="grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div>
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             <h2 id="register" className="text-lg">
@@ -70,7 +68,7 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
         <Ledger register={register} window={window} />
       </section>
 
-      <div className="mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="mt-12 grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <section aria-labelledby="destinations">
           <SectionHeading title="Where events go">
             <Link href="/destinations" className="text-sm text-action underline underline-offset-4">
@@ -88,7 +86,7 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
             ) : (
               <ul className="divide-y divide-rule">
                 {destinations.map((destination) => (
-                  <li key={destination.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_14rem_4.5rem]">
+                  <li key={destination.id} className="grid grid-cols-1 items-start gap-x-6 gap-y-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_18rem]">
                     <div className="min-w-0">
                       <Link href={`/destinations/${destination.id}`} className="block truncate hover:underline hover:underline-offset-4">
                         {destination.name}
@@ -103,13 +101,7 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
                         )}
                       </p>
                     </div>
-                    <div className="max-sm:order-1 max-sm:col-span-2">
-                      <TryHistory history={destination.history} />
-                    </div>
-                    <p className="text-right tabular-nums">
-                      {destination.successRate === null ? "" : percent(destination.successRate)}
-                      {destination.successRate !== null && <span className="block text-xs text-soft">accepted</span>}
-                    </p>
+                    <TryHistory history={destination.history} successRate={destination.successRate} />
                   </li>
                 ))}
               </ul>
@@ -131,7 +123,7 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
   );
 }
 
-function NothingYet() {
+function NothingYet({ hasDestination }: { hasDestination: boolean }) {
   return (
     <>
       <header className="max-w-3xl pt-10 pb-8">
@@ -145,6 +137,14 @@ function NothingYet() {
         </p>
       </header>
       <IngestAddresses />
+      {!hasDestination && (
+        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <p className="max-w-prose">Then say which apps should get those events. Relay keeps everything until you do.</p>
+          <ButtonLink look="primary" href="/destinations/new">
+            Add a destination
+          </ButtonLink>
+        </div>
+      )}
     </>
   );
 }

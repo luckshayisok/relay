@@ -1,7 +1,7 @@
 "use client";
 
 import { type PointerEvent, useState } from "react";
-import { count, number } from "@/lib/format";
+import { count, number, percent } from "@/lib/format";
 import type { HalfHour } from "@/server/queries/destinations";
 import { Time } from "./clock";
 
@@ -10,7 +10,7 @@ import { Time } from "./clock";
  * part is the share that failed. It shows shares because an outage causes so many
  * tries that a normal hour would disappear next to it.
  */
-export function TryHistory({ history }: { history: HalfHour[] }) {
+export function TryHistory({ history, successRate }: { history: HalfHour[]; successRate?: number | null }) {
   const [at, setAt] = useState<number | null>(null);
   const point = (event: PointerEvent<HTMLDivElement>) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
@@ -49,7 +49,7 @@ export function TryHistory({ history }: { history: HalfHour[] }) {
             {shown.delivered + shown.failed === 0 ? "nothing sent" : `${number(shown.delivered)} accepted, ${number(shown.failed)} failed`}
           </>
         ) : (
-          "Last 24 hours"
+          `Last 24 hours${successRate == null ? "" : `: ${percent(successRate)} of tries accepted`}`
         )}
       </figcaption>
     </figure>

@@ -56,7 +56,7 @@ export default async function DestinationPage({ params, searchParams }: PageProp
         </div>
       </header>
 
-      <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <Sheet className="divide-y divide-rule">
           <div className="px-4 py-5 sm:px-5">
             <TryHistory history={summary.history} />
@@ -118,7 +118,7 @@ export default async function DestinationPage({ params, searchParams }: PageProp
 }
 
 const Setting = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="grid gap-x-6 gap-y-0.5 px-4 py-4 sm:grid-cols-[7rem_minmax(0,1fr)] sm:px-5">
+  <div className="grid grid-cols-1 gap-x-6 gap-y-0.5 px-4 py-4 sm:grid-cols-[7rem_minmax(0,1fr)] sm:px-5">
     <h2 className="text-soft">{name}</h2>
     <div>{children}</div>
   </div>

@@ -8,7 +8,15 @@ import "./globals.css";
  * someone under pressure. That is Riya, the morning after.
  */
 const b612 = B612({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-b612" });
-const b612Mono = B612_Mono({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-b612-mono", preload: false });
+const b612Mono = B612_Mono({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-b612-mono",
+  // Not on every screen, so it isn't loaded ahead of time. Until it's there, use one that is also monospaced.
+  preload: false,
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "monospace"],
+});
 
 export const metadata: Metadata = {
   title: "Relay",

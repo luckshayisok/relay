@@ -24,7 +24,7 @@ export function IngestAddresses() {
 
 function Address({ name, url, children }: { name: string; url: string; children: string }) {
   return (
-    <li className="grid gap-x-6 gap-y-0.5 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+    <li className="grid grid-cols-1 gap-x-6 gap-y-0.5 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
       <span>{name}</span>
       <div className="min-w-0">
         <p className="flex items-start gap-2">

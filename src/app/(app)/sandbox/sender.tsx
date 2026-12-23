@@ -48,7 +48,8 @@ export function Sender({ firstSample, signedSources, listeners, behaviours, watc
   const receivers = listeners.filter(({ subscriptions }) => wants(subscriptions, source, type)).map(({ name }) => name);
 
   const sign = async (drafts: Draft[]) => (signedSources.includes(source) ? signSamples(source, drafts.map(({ body }) => body)) : []);
-  // On a phone the result is below the editor, out of sight.
+  // On a phone the result is below the editor, out of sight. That section is always a
+  // screen high there, so it can be scrolled to before its content has arrived.
   const showResult = () => window.innerWidth < 1024 && result.current?.scrollIntoView({ behavior: "smooth" });
 
   async function sendOne(what: Draft, how: "one" | "again") {
@@ -99,7 +100,7 @@ export function Sender({ firstSample, signedSources, listeners, behaviours, watc
   }
 
   return (
-    <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="space-y-10">
         <section aria-labelledby="step-apps">
           <StepHeading id="step-apps" number={1}>Choose how each app behaves</StepHeading>
@@ -172,7 +173,7 @@ export function Sender({ firstSample, signedSources, listeners, behaviours, watc
         </section>
       </div>
 
-      <section ref={result} aria-labelledby="step-watch" className="scroll-mt-4 lg:sticky lg:top-6">
+      <section ref={result} aria-labelledby="step-watch" className="scroll-mt-4 max-lg:min-h-dvh lg:sticky lg:top-6">
         <StepHeading id="step-watch" number={3}>Watch what happens</StepHeading>
         {batch ? (
           <Batch result={batch} />

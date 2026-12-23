@@ -68,7 +68,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
         )}
       </header>
 
-      <div className="grid items-start gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+      <div className="grid grid-cols-1 items-start gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <section aria-label="Where it went">
           <SectionHeading title="Where it went" />
           <Sheet className="divide-y divide-rule">

@@ -60,7 +60,7 @@ export function Register({ marks }: { marks: RegisterMark[] }) {
         ref={container}
         role="group"
         aria-label="Every event in the order it arrived. Use the arrow keys to move between them."
-        className="grid gap-x-8 gap-y-0.5 lg:grid-cols-2"
+        className="grid grid-cols-1 gap-x-8 lg:grid-cols-2"
         onKeyDown={onKeyDown}
         onClick={onClick}
         onPointerDown={(event: PointerEvent) => (touched.current = event.pointerType === "touch")}
@@ -79,7 +79,7 @@ export function Register({ marks }: { marks: RegisterMark[] }) {
                 data-event={mark.id}
                 tabIndex={mark === tabStop ? 0 : -1}
                 aria-label={`${mark.type}, ${STATE_LABEL[mark.state]}`}
-                className={`flex h-5 items-center justify-center focus-visible:outline-offset-0 ${i === PER_LINE / 2 ? "border-l border-rule" : ""} ${mark.id === activeId ? "bg-sheet" : ""}`}
+                className={`flex h-5.5 items-center justify-center focus-visible:outline-offset-0 ${i === PER_LINE / 2 ? "border-l border-rule" : ""} ${mark.id === activeId ? "bg-sheet" : ""}`}
               >
                 <Mark state={mark.state} className={firstSeen.has(mark.id) ? "" : "animate-arrive"} />
               </a>
