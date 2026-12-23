@@ -3,7 +3,7 @@ import { RELAY_SOURCE, wants } from "@/lib/subscriptions";
 import { db, type Db } from "./db";
 import { describeEvent } from "./describe";
 import { env } from "./env";
-import { identifyUnknownSource, type JsonObject, PROVIDERS, SOURCE_NAME } from "./sources";
+import { identifyUnknownSource, type JsonObject, providerOf, SOURCE_NAME } from "./sources";
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -37,7 +37,7 @@ export async function acceptWebhook(source: string, headers: Headers, rawBody: s
     throw new Refused(415, "Send JSON. In GitHub, set the webhook's content type to application/json.");
   }
 
-  const provider = PROVIDERS[source];
+  const provider = providerOf(source);
   const secret = provider && env()[provider.secretName];
   if (secret && !provider.isSignedBy(secret, rawBody, headers)) {
     throw new Refused(401, `The ${provider.label} signature is missing, too old or doesn't match.`);

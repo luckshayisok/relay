@@ -52,6 +52,11 @@ describe("accepting an event", () => {
     expect(await db.delivery.count({ where: { status: "pending" } })).toBe(1);
   });
 
+  test("works for a service with any name, even one JavaScript uses itself", async () => {
+    expect((await post("constructor", "{}")).status).toBe(200);
+    expect(await db.event.findFirstOrThrow()).toMatchObject({ source: "constructor", type: "unknown" });
+  });
+
   test("isn't thrown off by null characters or odd shapes in the body", async () => {
     const odd = '{"id":"evt_odd","type":"a\\u0000b","data":{"object":{"receipt_email":"x\\u0000@example.com","amount":"lots"}}}';
     expect((await post("stripe", odd)).status).toBe(200);

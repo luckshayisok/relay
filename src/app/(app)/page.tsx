@@ -18,7 +18,7 @@ const WINDOW_NAMES: Record<Window, string> = { "1h": "hour", "24h": "24 hours", 
 
 export default async function Overview({ searchParams }: PageProps<"/">) {
   const asked = String((await searchParams).window ?? "");
-  const window: Window = asked in WINDOWS ? (asked as Window) : "24h";
+  const window: Window = Object.hasOwn(WINDOWS, asked) ? (asked as Window) : "24h";
 
   const [register, outages, singles, stalled, destinations, latest] = await Promise.all([
     getRegister(window),

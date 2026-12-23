@@ -29,9 +29,9 @@ export function readParams(search: SearchParams): FilterParams {
   const one = (name: string) => String([search[name] ?? ""].flat()[0]).slice(0, 200);
   return {
     q: one("q"),
-    state: one("state") in STATE_FILTERS ? one("state") : "",
+    state: Object.hasOwn(STATE_FILTERS, one("state")) ? one("state") : "",
     source: one("source"),
-    range: one("range") in RANGES ? one("range") : "",
+    range: Object.hasOwn(RANGES, one("range")) ? one("range") : "",
     from: DAY.test(one("from")) ? one("from") : "",
     to: DAY.test(one("to")) ? one("to") : "",
     destination: one("destination"),

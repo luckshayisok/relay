@@ -116,6 +116,10 @@ export const PROVIDERS: Record<string, Provider> = {
   },
 };
 
+/** Own names only. `PROVIDERS["constructor"]` would find something every object inherits. */
+export const providerOf = (source: string): Provider | undefined =>
+  Object.hasOwn(PROVIDERS, source) ? PROVIDERS[source] : undefined;
+
 /**
  * Any other service. It works without setup, but Relay only treats two events as
  * the same if the sender says so in a header. An `id` in the body might belong to
@@ -132,5 +136,5 @@ export const SOURCE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export function sourceLabel(source: string): string {
   if (source === RELAY_SOURCE) return "Relay";
-  return PROVIDERS[source]?.label ?? source;
+  return providerOf(source)?.label ?? source;
 }

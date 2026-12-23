@@ -17,7 +17,7 @@ import { urlProblem } from "@/server/outbound";
 import { eventIdsMatching, failedDeliveryIds } from "@/server/queries/events";
 import { replay, sendToDestination, setAside, tryNow } from "@/server/replay";
 import { isPassword, isValidSession, newSession, SESSION_COOKIE, SESSION_SECONDS } from "@/server/session";
-import { PROVIDERS } from "@/server/sources";
+import { providerOf } from "@/server/sources";
 
 export type ActionResult = { ok: boolean; message: string };
 
@@ -259,7 +259,7 @@ export async function setBehaviour(destinationId: string, behaviour: z.infer<typ
 export async function signSamples(source: string, bodies: string[]): Promise<Record<string, string>[]> {
   let signed: Record<string, string>[] = bodies.map(() => ({}));
   await act(async () => {
-    const provider = PROVIDERS[source];
+    const provider = providerOf(source);
     const secret = provider && env()[provider.secretName];
     if (secret) signed = bodies.map((body) => provider.sign(secret, body));
     return "";
