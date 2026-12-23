@@ -108,6 +108,30 @@ export async function eventIdsMatching(filter: EventFilter, limit: number): Prom
   return rows.map(({ id }) => id);
 }
 
+export type Progress = {
+  /** One per event that was found. */
+  states: Record<string, EventState>;
+  apps: { name: string; arrived: number; needsYou: number; total: number }[];
+};
+
+/** Where a batch of events stands, for watching it live in the sandbox. */
+export async function progressOf(eventIds: string[]): Promise<Progress> {
+  const [events, apps] = await Promise.all([
+    db.$queryRaw<{ id: string; severity: number | null }[]>`
+      SELECT id, ${worst} AS severity FROM event WHERE id = ANY(${eventIds})`,
+    db.$queryRaw<{ name: string; arrived: number; needs_you: number; total: number }[]>`
+      SELECT destination.name, count(*)::int AS total,
+             count(*) FILTER (WHERE status = 'delivered')::int AS arrived,
+             count(*) FILTER (WHERE status = 'failed')::int AS needs_you
+      FROM current_delivery JOIN destination ON destination.id = destination_id
+      WHERE event_id = ANY(${eventIds}) GROUP BY destination.name ORDER BY destination.name`,
+  ]);
+  return {
+    states: Object.fromEntries(events.map(({ id, severity }) => [id, stateFromSeverity(severity)])),
+    apps: apps.map(({ needs_you, ...app }) => ({ ...app, needsYou: needs_you })),
+  };
+}
+
 /** Every source that has ever sent something, for the filter. */
 export async function listSources(): Promise<string[]> {
   const rows = await db.event.groupBy({ by: ["source"], orderBy: { source: "asc" } });

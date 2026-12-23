@@ -8,7 +8,7 @@ import { type EventState, STATE_LABEL } from "@/lib/states";
 const MARKS: Record<EventState, string> = {
   needs_you: "h-4 w-3 bg-warning",
   retrying: "h-3 w-2.5 border-2 border-caution",
-  sending: "h-3 w-2.5 border-2 border-caution animate-in-flight",
+  sending: "h-3 w-2.5 border-2 border-caution",
   held: "h-3 w-2.5 border-2 border-quiet",
   set_aside: "h-1 w-2.5 bg-quiet",
   recovered: "h-3 w-2.5 bg-ok",
