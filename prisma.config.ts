@@ -1,4 +1,8 @@
+import { existsSync } from "node:fs";
 import { defineConfig } from "prisma/config";
+
+// Prisma doesn't read this file by itself. Settings that are already there win.
+if (existsSync(".env")) process.loadEnvFile(".env");
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

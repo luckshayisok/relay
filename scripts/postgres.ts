@@ -42,7 +42,8 @@ export function localPostgres(options: { directory: string; port: number; keepDa
 
 export async function migrate(databaseUrl: string): Promise<void> {
   await promisify(execFile)(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], {
-    env: { ...process.env, DATABASE_URL: databaseUrl, DIRECT_URL: "", PRISMA_HIDE_UPDATE_MESSAGE: "1" },
+    // Both are set, so nothing in a .env file can point this at another database.
+    env: { ...process.env, DATABASE_URL: databaseUrl, DIRECT_URL: databaseUrl, PRISMA_HIDE_UPDATE_MESSAGE: "1" },
   });
 }
 

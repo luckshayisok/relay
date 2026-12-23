@@ -7,10 +7,12 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "tsx scripts/dev.ts",
     "build": "prisma generate && next build",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = production ]; then npm run db:migrate; fi && npm run build",
     "start": "next start",
-    "worker": "tsx src/worker.ts",
+    "worker": "node --env-file-if-exists=.env --import tsx src/worker.ts",
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint",
@@ -28,9 +30,7 @@
     "embedded-postgres": "^17.12.0-beta.19",
     "eslint": "^10.17.0",
     "eslint-config-next": "^16.5.3",
-    "prisma": "^7.10.1",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },
@@ -40,8 +40,10 @@
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
     "undici": "^7.30.5",
     "zod": "^4.6.7"
   },

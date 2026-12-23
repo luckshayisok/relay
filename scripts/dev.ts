@@ -20,10 +20,12 @@ if (!process.env.DATABASE_URL) {
   await postgres.start();
   if (isNew) await postgres.createDatabase(database.name);
   process.env.DATABASE_URL = urlFor(database.port, database.name);
+
+  // Only for the database made here. One of your own is yours to migrate and fill.
+  await migrate(process.env.DATABASE_URL);
+  process.env.DEMO_MODE ??= "true";
 }
-process.env.DEMO_MODE ??= "true";
 process.env.ALLOW_PRIVATE_DESTINATIONS ??= "true";
-await migrate(process.env.DATABASE_URL!);
 
 const { db } = await import("../src/server/db");
 if (process.env.DEMO_MODE === "true" && (await db.destination.count()) === 0) {
