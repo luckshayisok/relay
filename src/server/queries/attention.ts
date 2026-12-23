@@ -1,0 +1,151 @@
+import { explain, type Explanation, type Outcome, resultLabel } from "@/lib/explain";
+import { earliestGiveUp, presetThatCovers, type PresetName, type RetryPolicy } from "@/lib/retry";
+import { type EventState, stateFromSeverity } from "@/lib/states";
+import { db } from "../db";
+
+const MOST_MARKS = 400;
+
+export type OutageReport = {
+  id: string;
+  destination: { id: string; name: string; paused: boolean; maxInFlight: number } & RetryPolicy;
+  startedAt: Date;
+  recoveredAt: Date | null;
+  /** What came back, most common first, e.g. "503 Service Unavailable" 118 times. */
+  answers: { label: string; count: number }[];
+  /** The latest thing that went wrong, in words. */
+  lastFailure: ({ label: string; at: Date } & Explanation) | null;
+  /** Events caught in it, and where each of them stands now. */
+  events: { total: number; arrived: number; waiting: number; needsYou: number; setAside: number };
+  /** The same events one by one, oldest first. */
+  marks: { id: string; state: EventState }[];
+  customers: string[];
+  /** While it lasts: when the first event will run out of tries, at the earliest. */
+  givesUpAt: Date | null;
+  /** The gentlest retry preset that would have outlasted it, if the current one didn't. */
+  suggestedPreset: PresetName | null;
+};
+
+const UNFINISHED = `EXISTS (
+  SELECT 1 FROM current_delivery WHERE incident_id = incident.id AND status IN ('failed', 'pending', 'delivering'))`;
+
+/** Outages that are still going on, or whose events haven't all arrived yet. Most urgent first. */
+export const openOutages = () => outages(`recovered_at IS NULL OR ${UNFINISHED}`);
+
+/** The latest outages that are completely over. */
+export const settledOutages = (limit: number) => outages(`recovered_at IS NOT NULL AND NOT ${UNFINISHED}`, limit);
+
+/** `condition` is always one of the two above, never user input. */
+async function outages(condition: string, limit = 50): Promise<OutageReport[]> {
+  const found = await db.$queryRawUnsafe<{ id: string }[]>(
+    `SELECT id FROM incident WHERE ${condition} ORDER BY started_at DESC LIMIT ${limit}`,
+  );
+  const reports = await Promise.all(found.map(({ id }) => describeOutage(id)));
+
+  // An app that is still down comes first, because nothing can be replayed to it
+  // before it's back. Then the ones that need someone, by how many customers they affect.
+  const urgency = ({ recoveredAt, events }: OutageReport) => (recoveredAt === null ? 2 : events.needsYou > 0 ? 1 : 0);
+  return reports.sort(
+    (a, b) =>
+      urgency(b) - urgency(a) || b.customers.length - a.customers.length || b.startedAt.getTime() - a.startedAt.getTime(),
+  );
+}
+
+async function describeOutage(id: string): Promise<OutageReport> {
+  const [incident, [counts], marks, customers, answers, [last], waiting] = await Promise.all([
+    db.incident.findUniqueOrThrow({ where: { id }, include: { destination: true } }),
+    db.$queryRaw<
+      { total: number; arrived: number; waiting: number; needs_you: number; set_aside: number }[]
+    >`
+      SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE status = 'delivered')::int AS arrived,
+             count(*) FILTER (WHERE status IN ('pending', 'delivering'))::int AS waiting,
+             count(*) FILTER (WHERE status = 'failed')::int AS needs_you,
+             count(*) FILTER (WHERE status = 'set_aside')::int AS set_aside
+      FROM current_delivery WHERE incident_id = ${id}`,
+    db.$queryRaw<{ event_id: string; severity: number }[]>`
+      SELECT event_id, severity FROM current_delivery JOIN event ON event.id = event_id
+      WHERE incident_id = ${id} ORDER BY event.received_at, event.id LIMIT ${MOST_MARKS}`,
+    db.$queryRaw<{ customer: string }[]>`
+      SELECT DISTINCT event.customer FROM delivery JOIN event ON event.id = delivery.event_id
+      WHERE delivery.incident_id = ${id} AND event.customer IS NOT NULL
+      ORDER BY event.customer`,
+    db.$queryRaw<{ outcome: Outcome; status: number | null; code: string | null; count: number }[]>`
+      SELECT attempt.outcome, attempt.response_status AS status, attempt.error_code AS code, count(*)::int AS count
+      FROM attempt JOIN delivery ON delivery.id = attempt.delivery_id
+      WHERE delivery.incident_id = ${id} AND attempt.outcome IN ('http_error', 'timeout', 'network_error')
+      GROUP BY 1, 2, 3 ORDER BY count DESC LIMIT 3`,
+    db.attempt.findMany({
+      where: { delivery: { incidentId: id }, outcome: { in: ["http_error", "timeout", "network_error"] } },
+      orderBy: { startedAt: "desc" },
+      take: 1,
+    }),
+    db.delivery.findMany({
+      where: { incidentId: id, status: "pending", supersededAt: null },
+      select: { nextAttemptAt: true, attemptCount: true },
+    }),
+  ]);
+
+  const { destination, startedAt, recoveredAt } = incident;
+  const giveUpTimes = waiting.map((delivery) =>
+    earliestGiveUp(delivery.nextAttemptAt!, delivery.attemptCount, destination).getTime(),
+  );
+  const lastedSec = ((recoveredAt ?? new Date()).getTime() - startedAt.getTime()) / 1000;
+  const suggestedPreset = counts.needs_you > 0 ? presetThatCovers(lastedSec) : null;
+
+  return {
+    id,
+    destination: {
+      id: destination.id,
+      name: destination.name,
+      paused: destination.pausedAt !== null,
+      maxInFlight: destination.maxInFlight,
+      maxAttempts: destination.maxAttempts,
+      baseDelaySec: destination.baseDelaySec,
+      maxDelaySec: destination.maxDelaySec,
+    },
+    startedAt,
+    recoveredAt,
+    answers: answers.map(({ outcome, status, code, count }) => ({
+      label: resultLabel({ outcome, responseStatus: status, errorCode: code, durationMs: null }),
+      count,
+    })),
+    lastFailure: last ? { label: resultLabel(last), at: last.startedAt, ...explain(last, destination.name) } : null,
+    events: {
+      total: counts.total,
+      arrived: counts.arrived,
+      waiting: counts.waiting,
+      needsYou: counts.needs_you,
+      setAside: counts.set_aside,
+    },
+    marks: marks.map(({ event_id, severity }) => ({ id: event_id, state: stateFromSeverity(severity) })),
+    customers: customers.map(({ customer }) => customer),
+    givesUpAt: recoveredAt === null && giveUpTimes.length > 0 ? new Date(Math.min(...giveUpTimes)) : null,
+    suggestedPreset,
+  };
+}
+
+/** Deliveries that failed on their own, not as part of an outage. Oldest first. */
+export async function singleFailures() {
+  return db.delivery.findMany({
+    where: { status: "failed", supersededAt: null, incidentId: null },
+    include: {
+      event: { select: { id: true, source: true, type: true, customer: true, reference: true, amount: true, currency: true, receivedAt: true } },
+      destination: { select: { id: true, name: true } },
+      attempts: { orderBy: { number: "desc" }, take: 1 },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 200,
+  });
+}
+
+export type SingleFailure = Awaited<ReturnType<typeof singleFailures>>[number];
+
+/** For the navigation: how many events need someone, and whether anything is moving. */
+export async function pulse(): Promise<{ needsYou: number; moving: boolean }> {
+  const [row] = await db.$queryRaw<{ needs_you: number; moving: boolean }[]>`
+    SELECT (SELECT count(DISTINCT event_id) FROM delivery WHERE status = 'failed' AND superseded_at IS NULL)::int AS needs_you,
+           EXISTS (SELECT 1 FROM delivery JOIN destination ON destination.id = delivery.destination_id
+                   WHERE delivery.status IN ('pending', 'delivering') AND destination.paused_at IS NULL
+                     AND delivery.next_attempt_at < now() + interval '2 minutes') AS moving`;
+  return { needsYou: row.needs_you, moving: row.moving };
+}

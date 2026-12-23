@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { newId } from "@/lib/ids";
 import {
   guaranteedCoverageSec, jitteredWait, judgeStatus, parseRetryAfter, presetThatCovers, RETRY_PRESETS, schedule,
 } from "@/lib/retry";
@@ -44,6 +45,17 @@ describe("the retry schedule", () => {
     expect(parseRetryAfter("Tue, 01 Dec 2026 00:05:00 GMT", now)).toBe(300);
     expect(parseRetryAfter("99999999", now)).toBe(3600);
     for (const useless of [null, "", "soon", "-5", "0"]) expect(parseRetryAfter(useless, now)).toBeNull();
+  });
+});
+
+describe("ids", () => {
+  test("sort by the time they were made", () => {
+    const at = Date.parse("2026-12-23T02:14:08Z");
+    expect([newId("evt", at + 1), newId("evt", at)].sort()[0].slice(0, 14)).toBe(newId("evt", at).slice(0, 14));
+  });
+
+  test("are well formed even for a time that isn't a whole millisecond", () => {
+    expect(newId("evt", 1_798_019_001_123.7)).toMatch(/^evt_[0-9a-hjkmnp-tv-z]{26}$/);
   });
 });
 

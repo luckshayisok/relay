@@ -69,11 +69,17 @@ export function schedule(policy: RetryPolicy): number[] {
  * How long an app can be down before Relay gives up on an event, at least.
  * Uses the shortest possible waits so the number we show is a promise, not a hope.
  */
-export function guaranteedCoverageSec(policy: RetryPolicy, attemptsMade = 0): number {
-  return schedule(policy)
-    .slice(Math.max(0, attemptsMade - 1))
-    .reduce((total, wait) => total + wait / 2, 0);
+export function guaranteedCoverageSec(policy: RetryPolicy): number {
+  return shortestTotal(schedule(policy));
 }
+
+/** The soonest a waiting delivery can run out of tries, if they all keep failing. */
+export function earliestGiveUp(nextAttemptAt: Date, attemptsMade: number, policy: RetryPolicy): Date {
+  const waitsAfterTheNextTry = schedule(policy).slice(attemptsMade);
+  return new Date(nextAttemptAt.getTime() + shortestTotal(waitsAfterTheNextTry) * 1000);
+}
+
+const shortestTotal = (waits: number[]) => waits.reduce((total, wait) => total + wait / 2, 0);
 
 /** The gentlest preset that would have outlasted an outage of this length. */
 export function presetThatCovers(outageSec: number): PresetName | null {
