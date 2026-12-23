@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { db } from "@/server/db";
+import { tryNow } from "@/server/replay";
 import { addDestination, deliverDue, deliverUntilSettled, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
 
 describe("spotting an outage", () => {
@@ -50,6 +51,75 @@ describe("spotting an outage", () => {
     await sendEvents(6);
     await deliverDue();
     expect(await db.incident.findMany()).toMatchObject([{ destinationId: brokenApp.id }]);
+  });
+});
+
+describe("when the app comes back", () => {
+  /** Waits are over an hour, so within a test nothing is tried again unless something makes it. */
+  const PATIENT = { baseDelaySec: 9000, maxDelaySec: 9000, maxAttempts: 10 };
+
+  const tryOldest = async () => {
+    const { id } = await db.delivery.findFirstOrThrow({ where: { status: "pending" }, orderBy: { event: { receivedAt: "asc" } } });
+    await tryNow([id]);
+    await deliverDue();
+  };
+
+  test("the first event that gets through brings the others with it", async () => {
+    let status = 503;
+    const app = await startApp(() => ({ status }));
+    await addDestination(app.url, { ...PATIENT, maxInFlight: 5 });
+    await sendEvents(20);
+    await deliverDue();
+    await deliverDue();
+    expect(app.received).toHaveLength(20);
+
+    status = 200;
+    await tryOldest();
+    expect(await db.delivery.count({ where: { status: "delivered" } })).toBe(20);
+    expect(app.received).toHaveLength(40);
+    expect(app.peak).toBeLessThanOrEqual(5);
+  });
+
+  test("an app that falls over again isn't flooded, and the tries aren't used up", async () => {
+    let accept = 0;
+    const app = await startApp(() => ({ status: accept-- > 0 ? 200 : 503 }));
+    await addDestination(app.url, PATIENT);
+    await sendEvents(20);
+    await deliverDue();
+
+    accept = 1;
+    await tryOldest();
+    // One got through, two followed and failed. The other seventeen never moved.
+    expect(app.received).toHaveLength(23);
+    expect(await db.delivery.count({ where: { status: "pending", attemptCount: 1 } })).toBe(17);
+  });
+
+  test("an event the app can't handle goes early once and then keeps its own schedule", async () => {
+    let up = false;
+    const app = await startApp(({ body }) => ({ status: up && !body.includes("poison") ? 200 : 500 }));
+    await addDestination(app.url, PATIENT);
+    const { id: poison } = await sendEvent({ note: "poison" });
+    await sendEvents(12);
+    await deliverDue();
+
+    up = true;
+    await db.$executeRaw`UPDATE delivery SET next_attempt_at = now() WHERE event_id <> ${poison} AND id = (SELECT max(id) FROM delivery)`;
+    await deliverDue();
+    expect(await db.delivery.count({ where: { status: "delivered" } })).toBe(12);
+    expect(await db.delivery.findFirstOrThrow({ where: { eventId: poison } })).toMatchObject({ status: "pending", attemptCount: 2 });
+  });
+
+  test("an app that asked for less traffic doesn't get more", async () => {
+    let status = 429;
+    const app = await startApp(() => ({ status }));
+    await addDestination(app.url, PATIENT);
+    await sendEvents(5);
+    await deliverDue();
+
+    status = 200;
+    await tryOldest();
+    expect(await db.delivery.count({ where: { status: "delivered" } })).toBe(1);
+    expect(app.received).toHaveLength(6);
   });
 });
 

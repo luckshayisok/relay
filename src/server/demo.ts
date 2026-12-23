@@ -125,6 +125,8 @@ export async function resetDemo(now = Date.now()): Promise<void> {
       }
       at = completedAt + jitteredWait(number, app.policy, random) * 1000;
     }
+      // Once the app is back, whatever is still waiting follows within seconds. See letWaitingFollow.
+      if (down && at > app.outage!.to) at = Math.min(at, app.outage!.to + 500 + random() * 6000);
   }
 
   function noteOutage(destinationId: string, failedAt: number, completedAt: number): string {

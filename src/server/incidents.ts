@@ -14,6 +14,7 @@ import type { Db } from "./db";
 export const OUTAGE_MIN_EVENTS = 3;
 const WINDOW = "5 minutes";
 const SAME_OUTAGE_WITHIN = "10 minutes";
+const FOLLOW_PER_SUCCESS = 2;
 
 /**
  * Call after a failed try has been written. Returns the outage it belongs to.
@@ -61,11 +62,38 @@ export async function noteFailure(tx: Db, destinationId: string, attemptId: stri
   return id;
 }
 
-/** Call after the app has accepted something. Ends the outage, if there is one. */
+/** Call after the app has accepted something. Ends the outage, if there is one, and gets the backlog moving. */
 export async function noteSuccess(tx: Db, destinationId: string, attemptId: string): Promise<void> {
   await tx.$executeRaw`
     UPDATE incident SET recovered_at = now()
     FROM attempt
     WHERE incident.destination_id = ${destinationId} AND incident.recovered_at IS NULL
       AND attempt.id = ${attemptId} AND attempt.started_at > incident.started_at`;
+  await letWaitingFollow(tx, destinationId);
+}
+
+/**
+ * After hours of failing, the next try can be hours away. Once the app is back there
+ * is no reason to wait that long, so every success lets two more go right away.
+ *
+ * Two, because that empties a backlog in a few rounds but stops by itself if the app
+ * falls over again: no success, nothing follows. Each delivery goes early at most
+ * once per recovery, so an app that keeps going up and down can't use up the tries.
+ * An app that answered 429 asked for the wait, so there it stays.
+ */
+async function letWaitingFollow(tx: Db, destinationId: string): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE delivery SET next_attempt_at = now(), updated_at = now()
+    WHERE id IN (
+      SELECT waiting.id
+      FROM delivery waiting
+      JOIN incident ON incident.id = waiting.incident_id
+      JOIN attempt last ON last.delivery_id = waiting.id AND last.number = waiting.attempt_count
+      WHERE waiting.destination_id = ${destinationId} AND waiting.status = 'pending' AND waiting.next_attempt_at > now()
+        AND last.started_at < incident.recovered_at
+        AND last.response_status IS DISTINCT FROM 429
+      ORDER BY waiting.next_attempt_at
+      LIMIT ${FOLLOW_PER_SUCCESS}
+      FOR UPDATE OF waiting SKIP LOCKED
+    )`;
 }
