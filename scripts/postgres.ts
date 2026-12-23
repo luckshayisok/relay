@@ -30,7 +30,9 @@ export function localPostgres(options: { directory: string; port: number; keepDa
     // Without these the encoding follows the computer's language settings, and on
     // Windows that isn't UTF-8.
     initdbFlags: ["--encoding=UTF8", "--locale=C"],
-    postgresFlags: ["-c", "timezone=UTC", ...(options.flags ?? [])],
+    // Only the address `urlFor` uses. Given more than one, Postgres starts even if
+    // something else has the port on one of them, and we'd be talking to that.
+    postgresFlags: ["-c", "listen_addresses=127.0.0.1", "-c", "timezone=UTC", ...(options.flags ?? [])],
     onLog: () => {},
     onError: (message) => {
       if (message) console.error(String(message).trim());
@@ -60,13 +62,22 @@ const TEMPLATE = "relay_template";
 // The data is thrown away afterwards, so don't wait for the disk.
 const THROWAWAY = ["-c", "fsync=off", "-c", "max_connections=300"];
 
+/** Another program can take a free port before Postgres does, so this tries a few. */
+async function startThrowaway(directory: string) {
+  for (let triesLeft = 4; triesLeft > 0; triesLeft--) {
+    const port = await freePort();
+    const postgres = localPostgres({ directory, port, keepData: true, flags: THROWAWAY });
+    const started = await postgres.start().then(() => true, () => false);
+    if (started) return { port, postgres };
+  }
+  throw new Error(`Postgres didn't start in ${directory}. Any message above this one is from Postgres itself.`);
+}
+
 /** A Postgres that disappears when you stop it, for tests. */
 export async function temporaryPostgres() {
   const directory = await mkdtemp(join(tmpdir(), "relay-test-"));
   await cp(await preparedCluster(), directory, { recursive: true });
-  const port = await freePort();
-  const postgres = localPostgres({ directory, port, keepData: true, flags: THROWAWAY });
-  await postgres.start();
+  const { port, postgres } = await startThrowaway(directory);
   return {
     port,
     stop: async () => {
@@ -101,19 +112,18 @@ async function preparedCluster(): Promise<string> {
   // Built elsewhere and moved into place at the end, so an interrupted run
   // doesn't leave a half-made cluster behind.
   const directory = `${ready}-${process.pid}`;
-  const port = await freePort();
-  const postgres = localPostgres({ directory, port, keepData: true, flags: THROWAWAY });
+  let running: Awaited<ReturnType<typeof startThrowaway>> | undefined;
   try {
-    await postgres.initialise();
-    await postgres.start();
-    await postgres.createDatabase(TEMPLATE);
-    await migrate(urlFor(port, TEMPLATE));
+    await localPostgres({ directory, port: 0, keepData: true }).initialise();
+    running = await startThrowaway(directory);
+    await running.postgres.createDatabase(TEMPLATE);
+    await migrate(urlFor(running.port, TEMPLATE));
+    await running.postgres.stop();
   } catch (error) {
-    await postgres.stop();
+    await running?.postgres.stop();
     await rm(directory, { recursive: true, force: true, maxRetries: 5 });
     throw error;
   }
-  await postgres.stop();
   await rename(directory, ready);
   return ready;
 }
