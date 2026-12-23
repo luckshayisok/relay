@@ -155,9 +155,8 @@ const DestinationForm = z
     name: z.string().trim().min(1, "Give it a name.").max(60, "Keep the name under 60 characters."),
     kind: z.enum(["http", "simulated"]),
     url: z.string().trim().max(2000),
-    subscriptions: z
-      .array(z.string().trim().regex(SUBSCRIPTION_PATTERN, "Write each rule as source:type, for example stripe:charge.*"))
-      .min(1, "Choose at least one kind of event."),
+    // May be empty: an app that has been retired gets nothing new but keeps its history.
+    subscriptions: z.array(z.string().regex(SUBSCRIPTION_PATTERN, "Separate types with commas. A type can end in *, such as orders/*.")),
     maxAttempts: seconds("The number of tries", 1, 50),
     baseDelaySec: seconds("The first wait", 1, 3600),
     maxDelaySec: seconds("The longest wait", 1, 86_400),
@@ -178,7 +177,7 @@ export async function saveDestination(id: string | null, _previous: DestinationF
   const result = await act(async () => {
     const parsed = DestinationForm.safeParse({
       ...Object.fromEntries(data),
-      subscriptions: data.getAll("subscriptions").flatMap((value) => String(value).split(/[\s,]+/)).filter(Boolean),
+      subscriptions: data.getAll("subscriptions"),
     });
     if (!parsed.success) {
       for (const { path, message } of parsed.error.issues) errors[String(path[0])] ??= message;
