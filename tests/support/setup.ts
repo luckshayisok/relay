@@ -1,16 +1,7 @@
-import pg from "pg";
 import { afterAll, beforeEach, inject } from "vitest";
-import { urlFor } from "../../scripts/postgres";
+import { copyDatabase } from "../../scripts/postgres";
 
-const port = inject("postgresPort");
-const database = `relay_${crypto.randomUUID().replaceAll("-", "")}`;
-
-const admin = new pg.Client({ connectionString: urlFor(port, "postgres") });
-await admin.connect();
-await admin.query(`CREATE DATABASE ${database} TEMPLATE relay_template`);
-await admin.end();
-
-process.env.DATABASE_URL = urlFor(port, database);
+process.env.DATABASE_URL = await copyDatabase(inject("postgresPort"));
 process.env.APP_URL = "http://localhost:3000";
 process.env.DELIVERY_MODE = "worker";
 process.env.ALLOW_PRIVATE_DESTINATIONS = "true"; // the receivers in these tests run on this computer
