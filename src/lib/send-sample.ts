@@ -42,8 +42,9 @@ export function jsonProblem(body: string): string | null {
     const value = JSON.parse(body);
     return typeof value === "object" && value !== null && !Array.isArray(value) ? null : "It has to be a JSON object, in { }.";
   } catch (error) {
-    const position = Number(/position (\d+)/.exec(String(error))?.[1]);
-    if (!Number.isFinite(position)) return "This isn’t valid JSON yet. It seems to stop too early.";
-    return `This isn’t valid JSON yet. Look at line ${body.slice(0, position).split("\n").length}.`;
+    // Every browser words this differently, and Safari doesn't say where it is.
+    const line = /line (\d+)/.exec(String(error))?.[1];
+    if (line) return `This isn’t valid JSON yet. Look near line ${line}.`;
+    return /end of|EOF/.test(String(error)) ? "This isn’t valid JSON yet. It stops too early." : "This isn’t valid JSON yet.";
   }
 }

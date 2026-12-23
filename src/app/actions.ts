@@ -184,21 +184,20 @@ export async function saveDestination(id: string | null, _previous: DestinationF
   let errors: Record<string, string> = {};
 
   const result = await act(async () => {
+    // Everything is checked before answering, so nobody has to fix one field to hear about the next.
     const parsed = DestinationForm.safeParse({
       ...Object.fromEntries(data),
       subscriptions: data.getAll("subscriptions"),
     });
-    if (!parsed.success) {
-      for (const { path, message } of parsed.error.issues) errors[String(path[0])] ??= message;
-      throw new Problem("Some fields need another look.");
-    }
-    const { timeoutSec, kind, url, ...rest } = parsed.data;
-    const problem = kind === "http" ? urlProblem(url) : null;
-    if (problem) errors.url = problem;
-    const taken = await db.destination.findFirst({ where: { name: rest.name, NOT: { id: id ?? "" } } });
+    for (const { path, message } of parsed.error?.issues ?? []) errors[String(path[0])] ??= message;
+    const field = (name: string) => String(data.get(name) ?? "").trim();
+    const addressProblem = field("kind") === "http" && urlProblem(field("url"));
+    if (addressProblem) errors.url = addressProblem;
+    const taken = await db.destination.findFirst({ where: { name: field("name"), NOT: { id: id ?? "" } } });
     if (taken) errors.name = "Another destination already has this name.";
-    if (Object.keys(errors).length > 0) throw new Problem("Some fields need another look.");
+    if (!parsed.success || Object.keys(errors).length > 0) throw new Problem("Some fields need another look.");
 
+    const { timeoutSec, kind, url, ...rest } = parsed.data;
     const values = { ...rest, kind, url: kind === "http" ? url : null, timeoutMs: timeoutSec * 1000 };
     const saved = id
       ? await db.destination.update({ where: { id: Id.parse(id) }, data: values })
