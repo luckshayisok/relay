@@ -4,8 +4,8 @@ import { tidy } from "@/server/tidy";
 
 export const maxDuration = 60;
 
-/** Called once a day by Vercel's scheduler, which sends CRON_SECRET. See vercel.json. */
-export async function GET(request: Request) {
+/** Called once a day by Vercel (vercel.json), which sends CRON_SECRET by itself. */
+export async function POST(request: Request) {
   if (!hasBearer(request, env().CRON_SECRET)) return new Response("Not allowed", { status: 401 });
   return Response.json(await tidy());
 }

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { POST as runTidy } from "@/app/api/tidy/route";
+import { POST as runWorker } from "@/app/api/worker/run/route";
 import { STATE_FILTERS, type StateFilter } from "@/lib/states";
 import { hasBearer } from "@/server/authorized";
 import { db } from "@/server/db";
@@ -105,5 +107,33 @@ describe("who gets in", () => {
     expect(hasBearer(call(), "made-up-secret")).toBe(false);
     expect(hasBearer(call("Bearer made-up-secreT"), "made-up-secret")).toBe(false);
     expect(hasBearer(call("Bearer made-up-secret"), "made-up-secret")).toBe(true);
+  });
+
+  test("the scheduled calls turn strangers away", async () => {
+    const stranger = () => new Request("http://relay.test", { method: "POST", headers: { authorization: "Bearer guess-guess" } });
+    for (const secret of ["", "made-up-secret"]) {
+      vi.stubEnv("CRON_SECRET", secret);
+      for (const address of [runWorker, runTidy]) expect((await address(stranger())).status).toBe(401);
+    }
+  });
+
+  test("a web API that the host puts on the database finds nothing in it", async () => {
+    await addDestination("http://127.0.0.1:9");
+    await sendEvent();
+    const open = await db.$queryRaw`
+      SELECT relname FROM pg_class
+      WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relrowsecurity AND relname <> '_prisma_migrations'`;
+    expect(open).toEqual([]);
+
+    // What Supabase allows everyone who has the project's public key.
+    const role = `visitor_${process.pid}_${Date.now()}`;
+    await db.$executeRawUnsafe(`CREATE ROLE ${role}`);
+    await db.$executeRawUnsafe(`GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role}`);
+    const seen = await db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE ${role}`);
+      return tx.$queryRaw`SELECT (SELECT count(*)::int FROM event) AS events, (SELECT count(*)::int FROM current_delivery) AS deliveries`;
+    });
+    expect(seen).toEqual([{ events: 0, deliveries: 0 }]);
+    expect(await db.event.count()).toBe(1);
   });
 });

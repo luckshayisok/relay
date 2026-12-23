@@ -11,7 +11,6 @@ const secret = z.string().min(8).optional();
 const schema = z.object({
   APP_URL: z.url().optional(),
   DELIVERY_MODE: z.enum(["worker", "serverless"]).optional(),
-  WORKER_SECRET: secret,
   CRON_SECRET: secret,
 
   RELAY_PASSWORD: secret,
