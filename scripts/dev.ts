@@ -1,6 +1,6 @@
 /** `npm run dev`: the database, the web app and the worker, with nothing to set up. */
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, watch } from "node:fs";
 import { devDatabase, localPostgres, migrate, urlFor } from "./postgres";
 
 const DIRECTORY = ".data/postgres";
@@ -31,19 +31,41 @@ if (process.env.DEMO_MODE === "true" && (await db.destination.count()) === 0) {
 }
 await db.$disconnect();
 
-const children: ChildProcess[] = [
-  // Only reachable from this computer, because this setup has no password.
-  spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--port", port, "--hostname", "localhost"], { stdio: "inherit" }),
-  spawn(process.execPath, ["--import", "tsx", "src/worker.ts"], { stdio: "inherit" }),
-];
+const start = (...args: string[]) => spawn(process.execPath, args, { stdio: "inherit" });
+
+// Only reachable from this computer, because this setup has no password.
+const web = start("node_modules/next/dist/bin/next", "dev", "--port", port, "--hostname", "localhost");
+let worker = startWorker();
 
 let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
-  for (const child of children) child.kill();
+  web.kill();
+  worker.kill();
   await postgres?.stop();
   process.exit();
 }
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
-for (const child of children) child.on("exit", stop);
+web.on("exit", stop);
+
+function startWorker(): ChildProcess {
+  const child = start("--import", "tsx", "src/worker.ts");
+  child.on("exit", () => {
+    if (child === worker && !stopping) console.error("The worker stopped. It starts again when you save a file in src.");
+  });
+  return child;
+}
+
+// Next.js picks up changes by itself. The worker is an ordinary process, so it is
+// killed and started again. That is safe at any moment, which is rather the point.
+let restart: ReturnType<typeof setTimeout> | undefined;
+watch("src", { recursive: true }, (_, file) => {
+  if (!file || /^(app|ui)\b/.test(file)) return;
+  clearTimeout(restart);
+  restart = setTimeout(() => {
+    const previous = worker;
+    worker = startWorker();
+    previous.kill();
+  }, 300);
+});
