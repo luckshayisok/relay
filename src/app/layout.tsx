@@ -1,0 +1,32 @@
+import type { Metadata, Viewport } from "next";
+import { B612, B612_Mono } from "next/font/google";
+import type { ReactNode } from "react";
+import "./globals.css";
+
+/*
+ * B612 was drawn for Airbus cockpit screens, to be read quickly and correctly by
+ * someone under pressure. That is Riya, the morning after.
+ */
+const b612 = B612({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-b612" });
+const b612Mono = B612_Mono({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-b612-mono", preload: false });
+
+export const metadata: Metadata = {
+  title: "Relay",
+  description: "Takes in your webhooks, delivers them to your apps, and accounts for every one.",
+  robots: { index: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#e8edf0" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c151a" },
+  ],
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en" className={`${b612.variable} ${b612Mono.variable}`}>
+      <body>{children}</body>
+    </html>
+  );
+}

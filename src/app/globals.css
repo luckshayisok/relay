@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+/*
+ * Tailwind's own palette, fonts and shadows are switched off, so nothing on a
+ * screen can come from a default. If a colour isn't in this file, it doesn't exist.
+ */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.4375rem;
+  --text-xl--line-height: 1.875rem;
+  --text-verdict: clamp(1.75rem, 1.25rem + 2.1vw, 2.625rem);
+  --text-verdict--line-height: 1.12;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-sheet: var(--sheet);
+  --color-well: var(--well);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-rule: var(--rule);
+  --color-control: var(--control);
+  --color-action: var(--action);
+  --color-action-strong: var(--action-strong);
+  --color-on-action: var(--on-action);
+
+  /* These five only ever mean the state of an event. The -text versions are for words. */
+  --color-quiet: var(--quiet);
+  --color-ok: var(--ok);
+  --color-ok-text: var(--ok-text);
+  --color-caution: var(--caution);
+  --color-caution-text: var(--caution-text);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-on-warning: var(--on-warning);
+
+  --font-sans: var(--font-b612), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-b612-mono), ui-monospace, monospace;
+}
+
+/*
+ * Contrast and colour-blind separation were measured for both themes: words are at
+ * least 4.5:1, marks at least 3:1, and red, amber and green stay apart for every
+ * common kind of colour blindness.
+ */
+:root {
+  color-scheme: light;
+  --ground: #e8edf0;
+  --sheet: #fbfcfc;
+  --well: #eff3f5;
+  --ink: #0e2430;
+  --soft: #465b68;
+  --rule: #c5cfd5;
+  --control: #6f838f;
+  --action: #005e7d;
+  --action-strong: #004a63;
+  --on-action: #ffffff;
+  --quiet: #768a96;
+  --ok: #0f8360;
+  --ok-text: #0f6b53;
+  --caution: #b07a00;
+  --caution-text: #805700;
+  --warning: #c2181d;
+  --warning-text: #b3151a;
+  --on-warning: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #0c151a;
+    --sheet: #142027;
+    --well: #0f1a20;
+    --ink: #dde7ec;
+    --soft: #97aab5;
+    --rule: #273842;
+    --control: #627a88;
+    --action: #6cc7e3;
+    --action-strong: #93d8ed;
+    --on-action: #06202a;
+    --quiet: #546c7a;
+    --ok: #3d9d80;
+    --ok-text: #6cc9a8;
+    --caution: #cf9105;
+    --caution-text: #edb656;
+    --warning: #e4392b;
+    --warning-text: #ff8b7a;
+    --on-warning: #1b0302;
+  }
+}
+
+@layer base {
+  html {
+    background: var(--ground);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+  }
+  body {
+    font-family: var(--font-b612), ui-sans-serif, system-ui, sans-serif;
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 2px;
+  }
+}
+
+/* A new event appearing in the register, and the light on something in flight. */
+@keyframes arrive {
+  from {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+@keyframes in-flight {
+  50% {
+    opacity: 0.35;
+  }
+}
+@theme inline {
+  --animate-arrive: arrive 400ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-in-flight: in-flight 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
