@@ -64,30 +64,39 @@ export async function replayDeliveries(deliveryIds: string[]): Promise<ActionRes
   });
 }
 
+/** Deliveries of one outage, in the same order as the marks on the page. */
+const oldestOf = (incidentId: string, status: "failed" | "pending", take: number) =>
+  db.delivery.findMany({
+    where: { incidentId: Id.parse(incidentId), status, supersededAt: null },
+    // The id decides between events that arrived in the same millisecond.
+    orderBy: [{ event: { receivedAt: "asc" } }, { eventId: "asc" }],
+    take,
+    select: { id: true },
+  });
+
+const SENT_ONE = "Sent the oldest event. This page shows what comes back.";
+
 /** `howMany: "one"` sends only the oldest event, to find out whether the app is ready for the rest. */
 export async function replayOutage(incidentId: string, howMany: "one" | "all"): Promise<ActionResult> {
   return act(async () => {
-    const failed = await db.delivery.findMany({
-      where: { incidentId: Id.parse(incidentId), status: "failed", supersededAt: null },
-      orderBy: { event: { receivedAt: "asc" } },
-      take: howMany === "one" ? 1 : MOST_AT_ONCE,
-      select: { id: true },
-    });
+    const failed = await oldestOf(incidentId, "failed", howMany === "one" ? 1 : MOST_AT_ONCE);
     const result = await replay(failed.map(({ id }) => id), "incident", REQUESTED_BY);
     wakeWorker();
-    return howMany === "one" && result.started ? "Sent the oldest event. See what comes back before sending the rest." : replayMessage(result);
+    return howMany === "one" && result.started ? SENT_ONE : replayMessage(result);
   });
 }
 
-export async function retryOutageNow(incidentId: string): Promise<ActionResult> {
+/**
+ * Finds out whether an app is back by sending it the oldest event that is still
+ * waiting. One is enough: if it gets through, the others that are waiting follow
+ * by themselves.
+ */
+export async function checkOutage(incidentId: string): Promise<ActionResult> {
   return act(async () => {
-    const waiting = await db.delivery.findMany({
-      where: { incidentId: Id.parse(incidentId), status: "pending", supersededAt: null },
-      select: { id: true },
-    });
-    const started = await tryNow(waiting.map(({ id }) => id));
+    const [waiting] = await oldestOf(incidentId, "pending", 1);
+    const started = waiting ? await tryNow([waiting.id]) : 0;
     wakeWorker();
-    return started ? `Trying ${count(started, "event")} now.` : "Nothing is waiting any more.";
+    return started ? SENT_ONE : "Nothing is waiting any more.";
   });
 }
 

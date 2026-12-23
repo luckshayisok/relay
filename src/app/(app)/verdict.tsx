@@ -35,6 +35,11 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
   // The list is sorted by urgency, so the first of each kind is the one to talk about.
   const down = outages.find(({ recoveredAt }) => recoveredAt === null);
   const gaveUp = outages.find(({ events }) => events.needsYou > 0);
+  // Something that needs a person is the headline, but it must not hide a second app that is down.
+  const meanwhile =
+    down && down !== gaveUp
+      ? ` ${down.destination.name} isn’t answering right now, and Relay is holding on to ${count(down.events.waiting, "event")} for it.`
+      : "";
 
   if (stalled) {
     return {
@@ -54,7 +59,7 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
     if (!gaveUp) {
       return {
         title,
-        body: `Trying again wouldn’t have helped, so Relay stopped and kept ${needsYou === 1 ? "it" : "them"} for you.`,
+        body: `Trying again wouldn’t have helped, so Relay stopped and kept ${needsYou === 1 ? "it" : "them"} for you.${meanwhile}`,
         action: <ButtonLink look="primary" href="/needs-you">See why</ButtonLink>,
       };
     }
@@ -67,6 +72,7 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
             {app} hasn’t accepted anything since <Time at={gaveUp.startedAt} as="phrase" />
             {gaveUp.lastFailure && `. Its last answer was ${gaveUp.lastFailure.label}`}. Nothing is lost, but it has to be
             working again before these can go through.
+            {meanwhile}
           </>
         ),
         action: <ButtonLink look="primary" href="/needs-you">See what to do</ButtonLink>,
@@ -81,6 +87,7 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
           {app} was down for {lasted} from <Time at={gaveUp.startedAt} as="phrase" />. It’s answering again, but Relay had
           already run out of tries for {rest > 0 ? number(gaveUp.events.needsYou) : "these"}.
           {rest > 0 && ` ${rest === 1 ? "One more was" : `${number(rest)} more were`} stopped for another reason.`}
+          {meanwhile}
         </>
       ),
       action: (
@@ -99,7 +106,7 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
   if (down) {
     return {
       title: `${down.destination.name} isn’t answering.`,
-      body: (
+      body: down.events.waiting === 0 ? "Nothing is waiting for it right now. The next event it should get will show whether it’s back." : (
         <>
           Relay is holding on to {count(down.events.waiting, "event")} for it and keeps trying, so there’s nothing for you to do
           yet.
@@ -128,13 +135,26 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
       action: <ButtonLink href={`/destinations/${paused.id}`}>Go to {paused.name}</ButtonLink>,
     };
   }
-  const recovered = register.byState.recovered ?? 0;
-  return {
-    title,
-    body:
-      register.total === 0
-        ? `Nothing arrived in the last ${during}, and nothing is waiting.`
-        : `${count(register.total, "event")} arrived in the last ${during}. ` +
-          (recovered > 0 ? `${number(recovered)} needed more than one try, and Relay saw to that.` : "All of them got through first time."),
-  };
+
+  const { total, byState } = register;
+  if (total === 0) return { title, body: `Nothing arrived in the last ${during}, and nothing is waiting.` };
+  if (byState.unrouted === total) {
+    const them = total === 1 ? "it" : "them";
+    return {
+      title: "Recorded, but not going anywhere yet.",
+      body: `${count(total, "event")} arrived in the last ${during}, and no app is set to receive ${them}. Relay keeps ${them}, so you can still send ${them} on.`,
+      action:
+        destinations.length === 0 ? (
+          <ButtonLink look="primary" href="/destinations/new">Add a destination</ButtonLink>
+        ) : (
+          <ButtonLink look="primary" href="/destinations">See what each app receives</ButtonLink>
+        ),
+    };
+  }
+  const { delivered = 0, recovered = 0 } = byState;
+  let body = `${count(total, "event")} arrived in the last ${during}.`;
+  if (delivered === total) body += ` ${total === 1 ? "It" : "All of them"} got through first time.`;
+  // Either Relay or a person sent these again, so it doesn't claim the credit.
+  if (recovered > 0) body += ` ${number(recovered)} needed more than one try, but ${recovered === 1 ? "it" : "they all"} got there.`;
+  return { title, body };
 }

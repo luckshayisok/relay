@@ -14,23 +14,32 @@ export const metadata: Metadata = { title: "Needs you" };
 export default async function NeedsYou() {
   const [outages, singles, settled] = await Promise.all([openOutages(), singleFailures(), settledOutages(6)]);
   const needsYou = outages.reduce((sum, { events }) => sum + events.needsYou, 0) + singles.length;
+  const inHand = outages.filter(({ events }) => events.needsYou === 0);
 
   return (
     <>
       <PageHeading title={needsYou > 0 ? `${count(needsYou, "event needs", "events need")} you` : "Nothing needs you"} />
 
+      {needsYou === 0 && (
+        <p className="max-w-prose pb-6 text-soft">
+          Relay keeps trying when an app fails. When it has to stop, the event waits here with the reason and what to do about it.
+        </p>
+      )}
       <div className="space-y-8">
-        {needsYou === 0 && outages.length === 0 && (
-          <p className="max-w-prose pb-4 text-soft">
-            Relay keeps trying when an app fails. When it has to stop, the event waits here with the reason and what to do about
-            it. Nothing shows up here just because something is being retried.
-          </p>
-        )}
-        {outages.map((outage) => (
-          <Outage key={outage.id} outage={outage} />
-        ))}
+        {outages.map((outage) => outage.events.needsYou > 0 && <Outage key={outage.id} outage={outage} />)}
         <Stopped failures={singles} />
       </div>
+
+      {inHand.length > 0 && (
+        <section aria-label="Being retried" className={needsYou > 0 ? "mt-14" : ""}>
+          <SectionHeading title="Relay is still working on this" />
+          <div className="space-y-8">
+            {inHand.map((outage) => (
+              <Outage key={outage.id} outage={outage} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {settled.length > 0 && (
         <section aria-label="Earlier outages" className="mt-14">

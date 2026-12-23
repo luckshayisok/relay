@@ -28,7 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const needsYou = (await getPulse())?.needsYou ?? 0;
   const count = needsYou > 0 ? `(${number(needsYou)}) ` : "";
   return {
-    title: { template: `${count}%s | Relay`, default: `${count}Relay` },
+    // The default is for the overview. Next.js doesn't apply a template to the page in the same folder.
+    title: { template: `${count}%s | Relay`, default: `${count}Overview | Relay` },
     icons: { icon: needsYou > 0 ? "/icon-needs-you.svg" : "/icon.svg" },
   };
 }

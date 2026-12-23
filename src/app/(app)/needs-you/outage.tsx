@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { applyRetryPreset, replayOutage, retryOutageNow, setPaused } from "@/app/actions";
+import { applyRetryPreset, checkOutage, replayOutage, setPaused } from "@/app/actions";
 import { count, duration, number } from "@/lib/format";
 import { guaranteedCoverageSec, RETRY_PRESETS, schedule } from "@/lib/retry";
 import { STATE_LABEL } from "@/lib/states";
@@ -37,10 +37,16 @@ export function Outage({ outage }: { outage: OutageReport }) {
               </>
             )}
             {standing(outage)}
+            {outage.givesUpAt && events.needsYou === 0 && (
+              <>
+                {" "}
+                It keeps trying until at least <Time at={outage.givesUpAt} as="phrase" />.
+              </>
+            )}
           </p>
         </header>
 
-        <div className="grid gap-x-12 gap-y-8 px-4 pt-6 pb-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid grid-cols-1 gap-x-12 gap-y-8 px-4 pt-6 pb-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <Steps steps={stepsFor(outage)} />
 
           <dl className="space-y-5 lg:border-l lg:border-rule lg:pl-6">
@@ -98,8 +104,12 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 );
 
-function standing({ events: { total, arrived, waiting, needsYou } }: OutageReport): string {
-  if (needsYou === 0) return waiting === 0 ? "" : `${number(arrived)} of ${number(total)} events have arrived. Relay is sending the rest.`;
+function standing({ recoveredAt, events: { total, arrived, waiting, needsYou } }: OutageReport): string {
+  if (needsYou === 0) {
+    if (waiting === 0) return "";
+    const doing = recoveredAt ? "Relay is sending" : "Relay is holding on to";
+    return arrived === 0 ? `${doing} ${count(waiting, "event")}.` : `${number(arrived)} of ${count(total, "event")} ${arrived === 1 ? "has" : "have"} arrived. ${doing} the rest.`;
+  }
   const rest = waiting > 0 ? ` ${count(waiting, "is", "are")} still being tried.` : "";
   return `Relay ran out of tries for ${count(needsYou, "event")}.${rest}`;
 }
@@ -108,6 +118,7 @@ function stepsFor(outage: OutageReport): Step[] {
   const { id, destination, recoveredAt, events, lastFailure, suggestedPreset } = outage;
   const app = destination.name;
   const steps: Step[] = [];
+  const canCheck = !destination.paused && events.waiting + events.needsYou > 0;
   const replayAll = (look: "primary" | "secondary") => (
     <ActButton look={look} busyLabel="Replaying…" action={replayOutage.bind(null, id, "all")}>
       Replay {count(events.needsYou, "event")}
@@ -140,16 +151,19 @@ function stepsFor(outage: OutageReport): Step[] {
           <p>
             Its last answer was {lastFailure.label}, <Since at={lastFailure.at} />. {lastFailure.what} {lastFailure.look}
           </p>
-          <p className="mt-2">Relay notices by itself when it’s back. To find out right away, send it one event.</p>
+          <p className="mt-2">
+            Relay notices by itself when it’s back{events.waiting > 0 && " and then sends everything that’s still waiting"}.
+            {canCheck && " To find out right away, send it one event."}
+          </p>
         </>
       ),
-      actions: !destination.paused && (
+      actions: canCheck && (
         <ActButton
           look="primary"
           busyLabel="Sending…"
-          action={events.needsYou > 0 ? replayOutage.bind(null, id, "one") : retryOutageNow.bind(null, id)}
+          action={events.waiting > 0 ? checkOutage.bind(null, id) : replayOutage.bind(null, id, "one")}
         >
-          {events.needsYou > 0 ? "Send one event to check" : `Try ${count(events.waiting, "event")} now`}
+          Send one event to check
         </ActButton>
       ),
     });

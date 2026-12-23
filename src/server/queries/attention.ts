@@ -41,9 +41,10 @@ async function outages(condition: string, limit = 50): Promise<OutageReport[]> {
   );
   const reports = await Promise.all(found.map(({ id }) => describeOutage(id)));
 
-  // An app that is still down comes first, because nothing can be replayed to it
-  // before it's back. Then the ones that need someone, by how many customers they affect.
-  const urgency = ({ recoveredAt, events }: OutageReport) => (recoveredAt === null ? 2 : events.needsYou > 0 ? 1 : 0);
+  // Outages that need someone come first. Among those, an app that is still down goes
+  // before one that is back, because it is still doing damage. Then by how many
+  // customers are affected.
+  const urgency = ({ recoveredAt, events }: OutageReport) => (events.needsYou > 0 ? 2 : 0) + (recoveredAt === null ? 1 : 0);
   return reports.sort(
     (a, b) =>
       urgency(b) - urgency(a) || b.customers.length - a.customers.length || b.startedAt.getTime() - a.startedAt.getTime(),
