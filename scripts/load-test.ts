@@ -7,13 +7,15 @@
  * what Relay says about itself.
  *
  * `npm run load -- https://relay.example.com` sends 100 events to a Relay that is
- * already running instead, and follows them until every one has settled.
+ * already running instead, and follows them until every one has settled. If that Relay
+ * has a password, set RELAY_PASSWORD to it.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { makeSample } from "../src/lib/samples";
+import { newSession, SESSION_COOKIE } from "../src/server/session";
 import { copyDatabase, freePort, temporaryPostgres } from "./postgres";
 
 const EVENTS = 100;
@@ -74,7 +76,13 @@ async function againstRunning(base: string) {
   const ids = checkIntake(await sendAll(base, makeBodies()), performance.now() - started);
 
   type Progress = { states: Record<string, string>; apps: { name: string; arrived: number; needsYou: number; total: number }[] };
-  const ask = async (): Promise<Progress> => (await fetch(`${base}/api/progress`, { method: "POST", body: JSON.stringify(ids) })).json();
+  const password = process.env.RELAY_PASSWORD;
+  const headers: HeadersInit = password ? { cookie: `${SESSION_COOKIE}=${newSession(password)}` } : {};
+  const ask = async (): Promise<Progress> => {
+    const response = await fetch(`${base}/api/progress`, { method: "POST", headers, body: JSON.stringify(ids) });
+    if (response.status === 401) throw new Error("The events were sent, but this Relay has a password. Set RELAY_PASSWORD to follow them.");
+    return response.json();
+  };
   let progress = await ask();
   check("recorded every accepted event", Object.keys(progress.states).length === ids.length, `${Object.keys(progress.states).length}`);
 

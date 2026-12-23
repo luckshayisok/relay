@@ -14,7 +14,7 @@ const schema = z.object({
   WORKER_SECRET: secret,
   CRON_SECRET: secret,
 
-  RELAY_PASSWORD: z.string().min(1).optional(),
+  RELAY_PASSWORD: secret,
   RELAY_SIGNING_SECRET: secret,
   STRIPE_WEBHOOK_SECRET: secret,
   SHOPIFY_WEBHOOK_SECRET: secret,

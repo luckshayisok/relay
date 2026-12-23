@@ -7,6 +7,8 @@ export function proxy(request: NextRequest) {
   if (!password || isValidSession(request.cookies.get(SESSION_COOKIE)?.value, password)) {
     return NextResponse.next();
   }
+  // A script can't do anything with a sign-in screen.
+  if (request.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   return NextResponse.redirect(new URL("/sign-in", request.url));
 }
 

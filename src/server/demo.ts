@@ -6,7 +6,7 @@ import { RELAY_SOURCE, wants } from "@/lib/subscriptions";
 import { ALERT_TYPE } from "./alerts";
 import { db } from "./db";
 import { describeEvent } from "./describe";
-import { appUrl } from "./env";
+import { appUrl, env } from "./env";
 
 /**
  * Riya's bad night, as data to explore.
@@ -39,8 +39,9 @@ function seededRandom(seed: number): Random {
   };
 }
 
-/** Replaces everything in the database with the demo. Only call this in demo mode. */
+/** Replaces everything in the database with the demo, so it refuses anywhere but in one. */
 export async function resetDemo(now = Date.now()): Promise<void> {
+  if (!env().DEMO_MODE) throw new Error("This would replace every event in the database. Set DEMO_MODE=true if that is what you want.");
   const random = seededRandom(7);
   const bigOutage = { from: now - 8 * HOUR, to: now - 8 * HOUR + 21 * MINUTE };
   const smallOutage = { from: now - 15 * HOUR, to: now - 15 * HOUR + 6 * MINUTE };
@@ -124,9 +125,9 @@ export async function resetDemo(now = Date.now()): Promise<void> {
         return { gaveUpAt: gaveUp ? completedAt : null, incidentId };
       }
       at = completedAt + jitteredWait(number, app.policy, random) * 1000;
-    }
       // Once the app is back, whatever is still waiting follows within seconds. See letWaitingFollow.
       if (down && at > app.outage!.to) at = Math.min(at, app.outage!.to + 500 + random() * 6000);
+    }
   }
 
   function noteOutage(destinationId: string, failedAt: number, completedAt: number): string {

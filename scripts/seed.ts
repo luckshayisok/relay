@@ -3,13 +3,12 @@ import { existsSync } from "node:fs";
 import { devDatabase, urlFor } from "./postgres";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
-const local = devDatabase();
-process.env.DATABASE_URL ??= urlFor(local.port, local.name);
-
-const { hostname } = new URL(process.env.DATABASE_URL);
-if (process.env.DEMO_MODE !== "true" && !["localhost", "127.0.0.1"].includes(hostname)) {
-  console.error(`This would delete every event on ${hostname}. Set DEMO_MODE=true if that is what you want.`);
-  process.exit(1);
+if (!process.env.DATABASE_URL) {
+  // The one `npm run dev` made, which never holds anything real. For any other
+  // database, `resetDemo` insists on DEMO_MODE=true.
+  const local = devDatabase();
+  process.env.DATABASE_URL = urlFor(local.port, local.name);
+  process.env.DEMO_MODE = "true";
 }
 
 const { db } = await import("../src/server/db");
