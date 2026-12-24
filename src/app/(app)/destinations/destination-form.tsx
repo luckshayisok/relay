@@ -21,7 +21,7 @@ export type DestinationValues = RetryPolicy & {
 const PRESETS: Record<PresetName, { title: string; body: string }> = {
   quick: { title: "Quick", body: "For things that are useless when late. Lasts through a restart, not through an outage." },
   standard: { title: "Standard", body: "Right for most apps. Lasts through an outage of a few hours." },
-  patient: { title: "Patient", body: "For apps nobody watches at night. Lasts through a weekend." },
+  patient: { title: "Patient", body: "For apps nobody watches at night. Lasts through two days." },
 };
 
 export function DestinationForm({ values, sources }: { values: DestinationValues; sources: { value: string; label: string }[] }) {
