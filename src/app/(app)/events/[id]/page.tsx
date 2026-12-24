@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { replayDeliveries } from "@/app/actions";
 import { count, money } from "@/lib/format";
+import { RELAY_SOURCE } from "@/lib/subscriptions";
 import { db } from "@/server/db";
 import { getEvent } from "@/server/queries/events";
 import { sourceLabel } from "@/server/sources";
@@ -107,9 +108,15 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
               <Fact name="Relay’s id">
                 <Id value={event.id} label="Copy Relay’s id" />
               </Fact>
-              <Fact name={`${source}’s id`}>
-                <Id value={event.sourceEventId} label={`Copy ${source}’s id`} />
-              </Fact>
+              {event.source !== RELAY_SOURCE && (
+                <Fact name={`${source}’s id`}>
+                  {event.sourceEventId === event.id ? (
+                    "It didn’t send one, so Relay can’t tell if this event comes twice."
+                  ) : (
+                    <Id value={event.sourceEventId} label={`Copy ${source}’s id`} />
+                  )}
+                </Fact>
+              )}
             </dl>
             <div className="px-4 py-3">
               <Payload raw={event.body} />
