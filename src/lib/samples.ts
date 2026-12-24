@@ -66,10 +66,11 @@ const hex = (random: Random, length: number) => token(random, length, "012345678
 const uuid = (random: Random) =>
   [8, 4, 4, 4, 12].map((length) => hex(random, length)).join("-");
 
+/** For addresses and logins: "Dvořák" becomes "dvorak". An "ø" doesn't come apart like that. */
+const plain = (name: string) => name.normalize("NFD").replaceAll("ø", "o").replace(/[^a-zA-Z]/g, "").toLowerCase();
+
 function person(random: Random) {
   const [first, last] = pick(random, PEOPLE);
-  const plain = (name: string) =>
-    name.normalize("NFD").replace(/[^a-zA-Z]/g, "").toLowerCase();
   return { first, last, name: `${first} ${last}`, email: `${plain(first)}.${plain(last)}@example.com` };
 }
 
@@ -286,7 +287,7 @@ function product(random: Random, at: Date): Record<string, unknown> {
 function github(type: string, random: Random, at: Date): Sample {
   const [event, action] = type.split(".");
   const who = person(random);
-  const login = `${who.first}${who.last[0]}`.normalize("NFD").replace(/[^a-zA-Z]/g, "").toLowerCase();
+  const login = plain(`${who.first}${who.last[0]}`);
   const repository = {
     id: 48211907,
     name: "storefront",
