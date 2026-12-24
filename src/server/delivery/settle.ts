@@ -48,19 +48,6 @@ export async function settle(job: Job, result: SendResult): Promise<boolean> {
     // running at once could miscount or wait on each other forever.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SETTLE_LOCK}::int, hashtext(${job.destination.id}))`;
 
-    // The request did happen, so its result is recorded even if we lost the lease.
-    await tx.$executeRaw`
-      UPDATE attempt
-      SET outcome = ${result.outcome}::outcome,
-          request_headers = ${JSON.stringify(result.requestHeaders)}::jsonb,
-          response_status = ${result.responseStatus},
-          response_body = ${result.responseBody},
-          error_code = ${result.errorCode},
-          error_message = ${result.errorMessage},
-          duration_ms = ${result.durationMs},
-          completed_at = now()
-      WHERE id = ${job.attemptId}`;
-
     // Every claim raises attempt_count, so if it still matches nobody else has
     // claimed this delivery since we did.
     const waitSec = next.status === "pending" ? next.waitSec : null;
@@ -73,6 +60,21 @@ export async function settle(job: Job, result: SendResult): Promise<boolean> {
           lease_until = NULL,
           updated_at = now()
       WHERE id = ${job.delivery.id} AND status = 'delivering' AND attempt_count = ${job.number}`;
+
+    // The request did happen, so its result is recorded even if we lost the lease.
+    // This comes second because claiming locks the delivery before its tries too. The
+    // other way round, a late result and a new claim could wait for each other forever.
+    await tx.$executeRaw`
+      UPDATE attempt
+      SET outcome = ${result.outcome}::outcome,
+          request_headers = ${JSON.stringify(result.requestHeaders)}::jsonb,
+          response_status = ${result.responseStatus},
+          response_body = ${result.responseBody},
+          error_code = ${result.errorCode},
+          error_message = ${result.errorMessage},
+          duration_ms = ${result.durationMs},
+          completed_at = now()
+      WHERE id = ${job.attemptId}`;
     if (moved === 0) return false;
 
     if (next.status === "delivered") {

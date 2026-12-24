@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import type { Prisma } from "@/generated/prisma/client";
 import { newId } from "@/lib/ids";
 import { db } from "@/server/db";
@@ -97,6 +97,14 @@ export async function deliverUntilSettled() {
     await deliverDue();
   }
 }
+
+/** Waits until this many transactions are held up by a lock someone else has. */
+export const untilHeldUp = (howMany: number) =>
+  vi.waitFor(async () => {
+    const heldUp = await db.$queryRaw`
+      SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    expect(heldUp).toHaveLength(howMany);
+  });
 
 /** The live delivery of an event to a destination, with its tries in order. */
 export const currentDelivery = (eventId: string, destinationId: string) =>

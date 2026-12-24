@@ -1,10 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { db } from "@/server/db";
-import { claimDue } from "@/server/delivery/claim";
+import { claimDue, type Job } from "@/server/delivery/claim";
 import { send } from "@/server/delivery/send";
 import { settle } from "@/server/delivery/settle";
-import { addDestination, currentDelivery, deliverDue, sendEvent, startApp } from "./support/helpers";
+import { addDestination, currentDelivery, deliverDue, sendEvent, startApp, untilHeldUp } from "./support/helpers";
 
 /** The real `npm run worker`, in its own process, so it can be killed. */
 function startWorker(): ChildProcess {
@@ -81,5 +81,25 @@ describe("leases", () => {
     const delivery = await currentDelivery(id, destination.id);
     expect(delivery.status).toBe("delivered");
     expect(delivery.attempts.map((attempt) => attempt.responseStatus)).toEqual([500, 200]);
+  });
+
+  test("a late result and the worker that takes over can't lock each other out", async () => {
+    const app = await startApp();
+    await addDestination(app.url);
+    await sendEvent();
+    const [stale] = await claimDue(10);
+    const lateResult = await send(stale);
+    await expireLeases();
+
+    // Both need the same delivery. It is held here until both are waiting for it.
+    let takingOver!: Promise<Job[]>, late!: Promise<boolean>;
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM delivery FOR UPDATE`;
+      takingOver = claimDue(10);
+      await untilHeldUp(1);
+      late = settle(stale, lateResult);
+      await untilHeldUp(2);
+    });
+    expect(await Promise.all([takingOver, late])).toMatchObject([[{ number: 2 }], false]);
   });
 });
