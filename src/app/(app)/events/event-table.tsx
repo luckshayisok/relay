@@ -78,7 +78,7 @@ export function EventTable({ rows, total, failed, filter, destinations }: Props)
           onClear={clear}
         >
           {pageChosen && !everything && total > rows.length && (
-            <Button look="plain" onClick={() => setEverything(true)}>
+            <Button look="plain" onPress={() => setEverything(true)}>
               Select all {number(total)}
             </Button>
           )}
@@ -191,7 +191,7 @@ function SelectionBar({ size, failed, selection, destinations, onClear, children
     >
       <p className="tabular-nums">{number(size)} selected</p>
       {children}
-      <Button look="plain" onClick={onClear}>
+      <Button look="plain" onPress={onClear}>
         Clear
       </Button>
       <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full">
@@ -203,12 +203,12 @@ function SelectionBar({ size, failed, selection, destinations, onClear, children
             ))}
           </Select>
           {destination && (
-            <Button disabled={busy} onClick={() => act(() => sendSelectionTo(destination, selection), onClear)}>
+            <Button disabled={busy} onPress={() => act(() => sendSelectionTo(destination, selection), onClear)}>
               Send
             </Button>
           )}
         </span>
-        <Button look="primary" disabled={busy || failed === 0} onClick={() => act(() => replaySelection(selection), onClear)} className="max-sm:w-full">
+        <Button look="primary" disabled={busy || failed === 0} onPress={() => act(() => replaySelection(selection), onClear)} className="max-sm:w-full">
           {busy ? "Working…" : failed === 0 ? "None need replaying" : `Replay ${count(failed, "failed delivery", "failed deliveries")}`}
         </Button>
       </div>

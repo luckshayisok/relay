@@ -12,7 +12,7 @@ export default function ScreenError({ error, reset }: { error: Error & { digest?
         Something went wrong while putting it together. That doesn’t change anything Relay has recorded.
         {error.digest && ` The server log has the details under ${error.digest}.`}
       </p>
-      <Button look="primary" onClick={reset} className="mt-5">Try again</Button>
+      <Button look="primary" onPress={reset} className="mt-5">Try again</Button>
     </div>
   );
 }

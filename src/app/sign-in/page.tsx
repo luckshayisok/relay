@@ -27,7 +27,7 @@ export default function SignIn() {
           />
           {problem && <p id="password-problem" role="alert" className="mt-1.5 text-sm text-warning-text">{problem}</p>}
         </div>
-        <Button type="submit" look="primary" disabled={checking} className="w-full">
+        <Button look="primary" disabled={checking} className="w-full">
           {checking ? "Checking…" : "Sign in"}
         </Button>
       </form>

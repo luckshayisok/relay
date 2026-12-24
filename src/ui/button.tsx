@@ -15,8 +15,26 @@ export type Look = keyof typeof LOOKS;
 const buttonClass = (look: Look) =>
   `inline-flex min-h-11 items-center justify-center gap-2 rounded-md py-1.5 text-sm transition-colors disabled:opacity-55 sm:min-h-9 ${LOOKS[look]}`;
 
-export function Button({ look = "secondary", className = "", ...props }: ComponentProps<"button"> & { look?: Look }) {
-  return <button type="button" {...props} className={`${buttonClass(look)} ${className}`} />;
+type ButtonProps = Omit<ComponentProps<"button">, "onClick"> & {
+  look?: Look;
+  /** What it does. Leave it out for the button that submits the form around it. */
+  onPress?: () => void;
+};
+
+/**
+ * On a slow phone a page can be seen up to a second before its script has started.
+ * A click in that second is lost. A form that is sent in that second isn't, because
+ * React keeps it and runs its action once it can. So a button that does something is
+ * a form of its own.
+ */
+export function Button({ look = "secondary", className = "", onPress, ...props }: ButtonProps) {
+  const button = <button type="submit" {...props} className={`${buttonClass(look)} ${className}`} />;
+  if (!onPress) return button;
+  return (
+    <form action={() => { onPress(); }} className="contents">
+      {button}
+    </form>
+  );
 }
 
 export function ButtonLink({ look = "secondary", className = "", ...props }: ComponentProps<typeof Link> & { look?: Look }) {
@@ -52,7 +70,7 @@ type ActButtonProps = {
 export function ActButton({ action, children, busyLabel, look, disabled, className }: ActButtonProps) {
   const { busy, act } = useAct();
   return (
-    <Button look={look} disabled={busy || disabled} className={className} onClick={() => act(action)}>
+    <Button look={look} disabled={busy || disabled} className={className} onPress={() => act(action)}>
       {busy ? busyLabel : children}
     </Button>
   );

@@ -37,7 +37,8 @@ export function DestinationForm({ values, sources }: { values: DestinationValues
     if (Object.keys(errors).length > 0) form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [errors]);
 
-  // Not `action={save}`: React would empty the fields after a failed save.
+  // `action={save}` alone would empty the fields after a failed save. So that one is
+  // only for a form that is sent before the page's script has started.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -63,7 +64,7 @@ export function DestinationForm({ values, sources }: { values: DestinationValues
   );
 
   return (
-    <form ref={form} onSubmit={submit} noValidate className="max-w-2xl space-y-9">
+    <form ref={form} action={save} onSubmit={submit} noValidate className="max-w-2xl space-y-9">
       <Field label="Name" hint="What your team calls it." error={errors.name}>
         {(field) => <Input {...field} name="name" defaultValue={values.name} autoComplete="off" className="w-full sm:max-w-sm" />}
       </Field>
@@ -142,7 +143,7 @@ export function DestinationForm({ values, sources }: { values: DestinationValues
 
       {errors.form && <p role="alert" className="text-warning-text">{errors.form}</p>}
       <div className="flex gap-3">
-        <Button type="submit" look="primary" disabled={saving}>
+        <Button look="primary" disabled={saving}>
           {saving ? "Saving…" : values.id ? "Save changes" : "Add destination"}
         </Button>
         <ButtonLink href={values.id ? `/destinations/${values.id}` : "/destinations"}>Cancel</ButtonLink>

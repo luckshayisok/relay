@@ -8,14 +8,14 @@ import { Button, useAct } from "@/ui/button";
 export function Reset() {
   const [asking, setAsking] = useState(false);
   const { busy, act } = useAct();
-  if (!asking) return <Button onClick={() => setAsking(true)}>Start the demo over</Button>;
+  if (!asking) return <Button onPress={() => setAsking(true)}>Start the demo over</Button>;
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-sm">This removes every event you sent and puts the bad night back.</p>
-      <Button look="primary" autoFocus disabled={busy} onClick={() => act(resetDemoData, () => setAsking(false))}>
+      <Button look="primary" autoFocus disabled={busy} onPress={() => act(resetDemoData, () => setAsking(false))}>
         {busy ? "Starting over…" : "Start over"}
       </Button>
-      <Button look="plain" onClick={() => setAsking(false)}>Keep it</Button>
+      <Button look="plain" onPress={() => setAsking(false)}>Keep it</Button>
     </div>
   );
 }

@@ -21,7 +21,7 @@ export function SendTo({ eventId, destinations }: { eventId: string; destination
           <option key={id} value={id}>{name}</option>
         ))}
       </Select>
-      <Button disabled={!destination || busy} onClick={() => act(() => sendSelectionTo(destination, { eventIds: [eventId] }), () => setDestination(""))}>
+      <Button disabled={!destination || busy} onPress={() => act(() => sendSelectionTo(destination, { eventIds: [eventId] }), () => setDestination(""))}>
         {busy ? "Sending…" : "Send"}
       </Button>
     </div>

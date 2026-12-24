@@ -136,14 +136,14 @@ export function Sender({ firstSample, signedSources, listeners, behaviours, watc
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button look="primary" disabled={busy !== null || problem !== null} onClick={() => sendOne(draft, "one")}>
+            <Button look="primary" disabled={busy !== null || problem !== null} onPress={() => sendOne(draft, "one")}>
               {busy === "one" ? "Sending…" : "Send event"}
             </Button>
-            <Button disabled={busy !== null} onClick={sendMany}>
+            <Button disabled={busy !== null} onPress={sendMany}>
               {busy === "many" ? "Sending…" : `Send ${BATCH_SIZE} different ones`}
             </Button>
             {sentLast && (
-              <Button disabled={busy !== null} onClick={() => sendOne(sentLast, "again")}>
+              <Button disabled={busy !== null} onPress={() => sendOne(sentLast, "again")}>
                 {busy === "again" ? "Sending…" : "Send the last one again"}
               </Button>
             )}

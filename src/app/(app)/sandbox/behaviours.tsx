@@ -54,20 +54,26 @@ function App({ app: { id, name, paused, timeoutMs, behaviour } }: { app: Simulat
         {name}
         {paused && <span className="block text-sm text-soft">Paused, so nothing goes out to it</span>}
       </span>
-      <fieldset className="flex rounded-md border border-control bg-sheet">
-        <legend className="sr-only">What {name} does with events</legend>
+      <form
+        action={(pressed) => change({ mode: pressed.get("mode") as Behaviour["mode"] })}
+        role="group"
+        aria-label={`What ${name} does with events`}
+        className="flex rounded-md border border-control bg-sheet"
+      >
         {MODES.map(({ mode, label }) => (
-          <label
+          <button
             key={mode}
-            className="flex min-h-11 cursor-pointer items-center px-3 text-sm first-of-type:rounded-l-[3px] last-of-type:rounded-r-[3px] has-checked:bg-ink has-checked:text-sheet has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-action sm:min-h-8.5"
+            name="mode"
+            value={mode}
+            aria-pressed={shown.mode === mode}
+            className="min-h-11 px-3 text-sm first:rounded-l-[3px] last:rounded-r-[3px] aria-pressed:bg-ink aria-pressed:text-sheet sm:min-h-8.5"
           >
-            <input type="radio" name={`mode-${id}`} value={mode} checked={shown.mode === mode} onChange={() => change({ mode })} className="sr-only" />
             {label}
-          </label>
+          </button>
         ))}
-      </fieldset>
+      </form>
       {shown.mode === "fail" && (
-        <label className="flex basis-full items-center gap-2 text-sm text-soft">
+        <label className="flex basis-full flex-wrap items-center gap-2 text-sm text-soft">
           Answers every request with
           <Select value={shown.status} onChange={(event) => change({ status: Number(event.target.value) })}>
             {STATUSES.map((status) => (
@@ -77,7 +83,7 @@ function App({ app: { id, name, paused, timeoutMs, behaviour } }: { app: Simulat
         </label>
       )}
       {shown.mode === "slow" && (
-        <label className="flex basis-full items-center gap-2 text-sm text-soft">
+        <label className="flex basis-full flex-wrap items-center gap-2 text-sm text-soft">
           Answers after
           <Select value={shown.delayMs} onChange={(event) => change({ delayMs: Number(event.target.value) })}>
             {[...new Set([...DELAYS.map((seconds) => seconds * 1000), shown.delayMs])].sort((a, b) => a - b).map((delay) => (
