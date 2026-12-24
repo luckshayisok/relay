@@ -1,9 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { resultLabel } from "@/lib/explain";
 import { newId } from "@/lib/ids";
 import { jitteredWait, RETRY_PRESETS, type RetryPolicy } from "@/lib/retry";
 import { makePurchase, makeSample, type Random, type Sample, SAMPLE_TYPES } from "@/lib/samples";
 import { RELAY_SOURCE, wants } from "@/lib/subscriptions";
-import { ALERT_TYPE } from "./alerts";
+import { ALERT_TYPE, alertBody } from "./alerts";
 import { db } from "./db";
 import { CLAIM_LOCK } from "./delivery/claim";
 import { describeEvent } from "./describe";
@@ -123,7 +124,7 @@ export async function resetDemo(now = Date.now()): Promise<void> {
           createdAt: new Date(arrivedAt),
           updatedAt: new Date(completedAt),
         });
-        return { gaveUpAt: gaveUp ? completedAt : null, incidentId };
+        return { gaveUpAt: gaveUp ? completedAt : null, incidentId, status };
       }
       at = completedAt + jitteredWait(number, app.policy, random) * 1000;
       // Once the app is back, whatever is still waiting follows within seconds. See letWaitingFollow.
@@ -151,11 +152,13 @@ export async function resetDemo(now = Date.now()): Promise<void> {
     const event = eventRow(sample, at, random);
     rows.events.push(event);
     for (const app of apps.filter(({ subscriptions }) => wants(subscriptions, sample.source, sample.type))) {
-      const { gaveUpAt, incidentId } = deliver(event, app, at, rejectedByWarehouse && app.name === "Warehouse");
+      const { gaveUpAt, incidentId, status } = deliver(event, app, at, rejectedByWarehouse && app.name === "Warehouse");
       const problem = incidentId ?? event.id;
       if (gaveUpAt === null || reported.has(problem)) continue;
       reported.add(problem);
-      const alert = alertRow(event, app.name, problem, incidentId, gaveUpAt);
+      const lastTry = resultLabel({ outcome: "http_error", responseStatus: status, errorCode: null, durationMs: null });
+      const body = alertBody(destinations[apps.indexOf(app)], event, lastTry, incidentId);
+      const alert = alertRow(problem, body, gaveUpAt);
       rows.events.push(alert);
       deliver(alert, apps[3], gaveUpAt, false);
     }
@@ -250,25 +253,16 @@ function eventRow(sample: Sample, at: number, random: Random): Prisma.EventCreat
   };
 }
 
-function alertRow(event: Prisma.EventCreateManyInput, app: string, problem: string, incidentId: string | null, at: number) {
-  const what = incidentId
-    ? `Events are failing at ${app} and Relay has stopped retrying some of them.`
-    : `${event.type} didn't reach ${app}, and Relay has stopped retrying it.`;
-  return {
+const alertRow = (problem: string, body: ReturnType<typeof alertBody>, at: number) =>
+  ({
     id: newId("evt", at),
     source: RELAY_SOURCE,
     sourceEventId: `gave-up-on:${problem}`,
     type: ALERT_TYPE,
-    body: JSON.stringify({
-      type: ALERT_TYPE,
-      text: `${what} ${appUrl()}/needs-you`,
-      event: { id: event.id, source: event.source, type: event.type },
-      incident_id: incidentId,
-    }),
+    body: JSON.stringify(body),
     headers: { "content-type": "application/json" },
     receivedAt: new Date(at),
-  } satisfies Prisma.EventCreateManyInput;
-}
+  }) satisfies Prisma.EventCreateManyInput;
 
 const requestHeaders = (event: Prisma.EventCreateManyInput, deliveryId: string, number: number) => ({
   ...(event.headers as Record<string, string>),

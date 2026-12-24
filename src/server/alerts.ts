@@ -25,21 +25,7 @@ export async function raiseAlert(tx: Db, job: Job, result: SendResult, incidentI
   const destinations = await tx.destination.findMany({ select: { subscriptions: true } });
   if (!destinations.some(({ subscriptions }) => wants(subscriptions, RELAY_SOURCE, ALERT_TYPE))) return;
 
-  const app = job.destination.name;
-  const lastTry = resultLabel(result);
-  const what = incidentId
-    ? `Events are failing at ${app} and Relay has stopped retrying some of them.`
-    : `${job.event.type} didn't reach ${app}, and Relay has stopped retrying it.`;
-
-  const body = {
-    type: ALERT_TYPE,
-    // Slack's incoming webhooks show this field, so an alert can go straight there.
-    text: `${what} Last try: ${lastTry}. ${appUrl()}/needs-you`,
-    destination: { id: job.destination.id, name: app },
-    event: { id: job.event.id, source: job.event.source, type: job.event.type },
-    incident_id: incidentId,
-    last_try: lastTry,
-  };
+  const body = alertBody(job.destination, job.event, resultLabel(result), incidentId);
   await recordEvent(tx, {
     source: RELAY_SOURCE,
     sourceEventId: `gave-up-on:${incidentId ?? job.delivery.id}`,
@@ -48,4 +34,23 @@ export async function raiseAlert(tx: Db, job: Job, result: SendResult, incidentI
     body,
     headers: { "content-type": "application/json" },
   });
+}
+
+type Named = { id: string; name: string };
+type About = { id: string; source: string; type: string };
+
+/** What an alert says. The made-up ones in the demo say the same. */
+export function alertBody(app: Named, event: About, lastTry: string, incidentId: string | null) {
+  const what = incidentId
+    ? `Events are failing at ${app.name} and Relay has stopped retrying some of them.`
+    : `${event.type} didn't reach ${app.name}, and Relay has stopped retrying it.`;
+  return {
+    type: ALERT_TYPE,
+    // Slack's incoming webhooks show this field, so an alert can go straight there.
+    text: `${what} Last try: ${lastTry}. ${appUrl()}/needs-you`,
+    destination: { id: app.id, name: app.name },
+    event: { id: event.id, source: event.source, type: event.type },
+    incident_id: incidentId,
+    last_try: lastTry,
+  };
 }
