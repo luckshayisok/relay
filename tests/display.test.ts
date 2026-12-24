@@ -44,6 +44,7 @@ describe("times", () => {
     expect(when(at, "clock", "Asia/Kolkata", now)).toBe("02:14:08");
     expect(when(at, "phrase", "Asia/Kolkata", now)).toBe("02:14 today");
     expect(when(at, "moment", "UTC", now)).toBe("Yesterday 20:44");
+    expect(when(at, "exact", "Asia/Kolkata", now)).toBe("Today 02:14:08");
     expect(when(at, "phrase", "UTC", now + 5 * 86_400_000)).toBe("20:44 on 22 Dec");
     expect(when(at, "moment", "UTC", Date.parse("2027-02-01T00:00:00Z"))).toBe("22 Dec 2026 20:44");
   });

@@ -35,7 +35,8 @@ function Group({ failures }: { failures: SingleFailure[] }) {
         </h2>
         <div className="mt-1 max-w-prose">
           <p className="text-soft">
-            {last && `It answered ${resultLabel(last)}. `}
+            {stopReason === "out_of_tries" && "Every try failed. "}
+            {last?.responseStatus && `It answered ${resultLabel(last)}. `}
             {what} {look}
           </p>
           {last?.responseBody && (

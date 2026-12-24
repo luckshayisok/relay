@@ -51,7 +51,7 @@ export function useAct() {
         say(result);
         if (result.ok) onDone?.();
       } catch {
-        say({ ok: false, message: "Relay didn't answer, so this may not have happened. Check your connection and try again." });
+        say({ ok: false, message: "Relay didn’t answer, so this may not have happened. Check your connection and try again." });
       }
     });
   return { busy, act };

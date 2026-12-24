@@ -14,7 +14,7 @@ export function CopyButton({ text, label, children }: { text: string; label: str
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
-      say({ ok: false, message: "Your browser didn't allow copying. Select the text and copy it yourself." });
+      say({ ok: false, message: "Your browser didn’t allow copying. Select the text and copy it yourself." });
     }
   }
 

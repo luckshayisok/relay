@@ -94,7 +94,7 @@ export default async function EventPage({ params }: PageProps<"/events/[id]">) {
           <Sheet>
             <dl className="space-y-1.5 border-b border-rule px-4 py-3 text-sm">
               <Fact name="Arrived">
-                <Time at={event.receivedAt} as="clock" /> (<Time at={event.receivedAt} as="phrase" />)
+                <Time at={event.receivedAt} as="exact" />
               </Fact>
               <Fact name="Sent by">
                 {source}

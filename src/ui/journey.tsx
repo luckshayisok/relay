@@ -215,9 +215,16 @@ function Try({ attempt, before, app, mark }: { attempt: Attempt; before?: Attemp
               {what} {look && <span className="text-soft">{look}</span>}
             </p>
           )}
-          <Detail title="It answered">
-            {attempt.responseStatus ? <ResponseBody body={attempt.responseBody} /> : <p className="text-sm">{attempt.errorMessage ?? "Nothing."}</p>}
-          </Detail>
+          {attempt.responseStatus && (
+            <Detail title="It answered">
+              <ResponseBody body={attempt.responseBody} />
+            </Detail>
+          )}
+          {attempt.errorMessage && (
+            <Detail title="The error in detail">
+              <p className="text-sm [overflow-wrap:anywhere]">{attempt.errorMessage}</p>
+            </Detail>
+          )}
           <Detail title="Relay sent it to">
             <code className="block font-mono text-sm [overflow-wrap:anywhere]">{attempt.url}</code>
           </Detail>

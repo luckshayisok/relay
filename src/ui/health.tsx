@@ -2,9 +2,9 @@ import type { DestinationSummary, Health } from "@/server/queries/destinations";
 import { Since } from "./clock";
 
 const WORDS: Record<Health, string> = {
-  answering: "Answering",
+  accepting: "Accepting events",
   unsteady: "Last try failed",
-  failing: "Not answering",
+  failing: "Not accepting events",
   paused: "Paused",
   unused: "Nothing sent yet",
 };

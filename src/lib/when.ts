@@ -7,6 +7,8 @@ export type WhenStyle =
   | "minute"
   /** Today 02:14 */
   | "moment"
+  /** Today 02:14:08 */
+  | "exact"
   /** 02:14 today, for use inside a sentence */
   | "phrase";
 
@@ -40,7 +42,8 @@ export function when(at: Date | string | number, style: WhenStyle, timeZone: str
   const day = daysAgo === 0 ? "today" : daysAgo === 1 ? "yesterday" : daysAgo === -1 ? "tomorrow" : null;
 
   if (style === "phrase") return day ? `${minute} ${day}` : `${minute} on ${date}`;
-  return `${day ? day[0].toUpperCase() + day.slice(1) : date} ${minute}`;
+  const time = style === "exact" ? `${minute}:${two(then.second)}` : minute;
+  return `${day ? day[0].toUpperCase() + day.slice(1) : date} ${time}`;
 }
 
 /** Midnight at the start of a day such as "2026-12-23" in the given zone. */

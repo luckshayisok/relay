@@ -38,7 +38,7 @@ async function act(work: () => Promise<string>): Promise<ActionResult> {
   } catch (error) {
     if (error instanceof Problem) return { ok: false, message: error.message };
     console.error("An action failed:", error);
-    return { ok: false, message: "That didn't work and nothing was changed. Try again in a moment." };
+    return { ok: false, message: "That didn’t work and nothing was changed. Try again in a moment." };
   }
 }
 
@@ -174,7 +174,7 @@ const DestinationForm = z
   })
   .refine((form) => form.maxDelaySec >= form.baseDelaySec, {
     path: ["maxDelaySec"],
-    message: "The longest wait can't be shorter than the first one.",
+    message: "The longest wait can’t be shorter than the first one.",
   });
 
 export type DestinationFormState = { errors: Record<string, string> };
@@ -281,7 +281,7 @@ export async function signIn(_previous: string | null, data: FormData): Promise<
   if (password && !isPassword(String(data.get("password") ?? ""), password)) {
     // Slows down guessing without needing to count attempts.
     await new Promise((resolve) => setTimeout(resolve, 800));
-    return "That password isn't right.";
+    return "That password isn’t right.";
   }
   if (password) {
     (await cookies()).set(SESSION_COOKIE, newSession(password), {

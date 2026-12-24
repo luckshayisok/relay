@@ -1,3 +1,5 @@
+import { duration } from "./format";
+
 /**
  * Turns what came back from an app into something a person can act on.
  *
@@ -67,7 +69,7 @@ export function resultLabel(attempt: AttemptFacts): string {
     case "blocked":
       return "Not sent";
     default:
-      return NETWORK_LABELS[attempt.errorCode ?? ""] ?? "Couldn't connect";
+      return NETWORK_LABELS[attempt.errorCode ?? ""] ?? "Couldn’t connect";
   }
 }
 
@@ -84,12 +86,11 @@ const NETWORK_LABELS: Record<string, string> = {
   DEPTH_ZERO_SELF_SIGNED_CERT: "Certificate not trusted",
   SELF_SIGNED_CERT_IN_CHAIN: "Certificate not trusted",
   UNABLE_TO_VERIFY_LEAF_SIGNATURE: "Certificate not trusted",
-  ERR_TLS_CERT_ALTNAME_INVALID: "Certificate doesn't match",
+  ERR_TLS_CERT_ALTNAME_INVALID: "Certificate doesn’t match",
 };
 
 export function explain(attempt: AttemptFacts, app: string): Explanation {
   const { outcome, responseStatus: status, errorCode, durationMs } = attempt;
-  const seconds = durationMs === null ? null : (durationMs / 1000).toFixed(durationMs < 10_000 ? 1 : 0);
 
   if (outcome === null) {
     return { what: `Waiting for ${app} to answer.`, look: "" };
@@ -99,19 +100,19 @@ export function explain(attempt: AttemptFacts, app: string): Explanation {
   }
   if (outcome === "timeout") {
     return {
-      what: `${app} didn't answer within ${seconds ?? "the allowed"} seconds.`,
+      what: `${app} didn’t answer ${durationMs === null ? "in time" : `within ${duration(durationMs / 1000)}`}.`,
       look: "It may still have processed the event, so the next try could arrive twice. If the work is slow, answer first and do it afterwards, or raise the time limit.",
     };
   }
   if (outcome === "abandoned") {
     return {
       what: "Relay was restarted during this try.",
-      look: `There's no way to know whether ${app} received it, so Relay sent it again.`,
+      look: `There’s no way to know whether ${app} received it, so Relay sent it again.`,
     };
   }
   if (outcome === "blocked") {
     return {
-      what: "Relay refused to send to this address because it's inside a private network.",
+      what: "Relay refused to send to this address because it’s inside a private network.",
       look: "Change the destination to a public address.",
     };
   }
@@ -123,12 +124,12 @@ function explainNetwork(code: string | null, app: string): Explanation {
   switch (code) {
     case "ECONNREFUSED":
       return {
-        what: `Nothing is listening at ${app}'s address.`,
+        what: `Nothing is listening at ${app}’s address.`,
         look: "The server is down, or the port in the endpoint URL is wrong.",
       };
     case "ENOTFOUND":
       return {
-        what: "The host name in the endpoint URL doesn't exist.",
+        what: "The host name in the endpoint URL doesn’t exist.",
         look: "Check the URL for a typo, or whether the domain expired.",
       };
     case "EAI_AGAIN":
@@ -141,22 +142,22 @@ function explainNetwork(code: string | null, app: string): Explanation {
         look: "That usually means it crashed or restarted while handling the event. It may have done part of the work.",
       };
     case "CERT_HAS_EXPIRED":
-      return { what: `${app}'s TLS certificate has expired.`, look: "Renew the certificate, then replay." };
+      return { what: `${app}’s TLS certificate has expired.`, look: "Renew the certificate, then replay." };
     case "DEPTH_ZERO_SELF_SIGNED_CERT":
     case "SELF_SIGNED_CERT_IN_CHAIN":
     case "UNABLE_TO_VERIFY_LEAF_SIGNATURE":
       return {
-        what: `${app}'s TLS certificate isn't signed by a trusted authority.`,
+        what: `${app}’s TLS certificate isn’t signed by a trusted authority.`,
         look: "Install a certificate from a public authority.",
       };
     case "ERR_TLS_CERT_ALTNAME_INVALID":
       return {
-        what: `${app}'s TLS certificate is for a different host name.`,
+        what: `${app}’s TLS certificate is for a different host name.`,
         look: "Check the host name in the endpoint URL.",
       };
     default:
       return {
-        what: `Relay couldn't reach ${app}${code ? ` (${code})` : ""}.`,
+        what: `Relay couldn’t reach ${app}${code ? ` (${code})` : ""}.`,
         look: "Check that the server is up and reachable from the internet.",
       };
   }
@@ -166,7 +167,7 @@ function explainStatus(status: number, app: string): Explanation {
   if (status >= 300 && status < 400) {
     return {
       what: `${app} redirected the request instead of handling it.`,
-      look: "Relay doesn't follow redirects. Put the final address in the endpoint URL.",
+      look: "Relay doesn’t follow redirects. Put the final address in the endpoint URL.",
     };
   }
   switch (status) {
@@ -174,7 +175,7 @@ function explainStatus(status: number, app: string): Explanation {
     case 422:
       return {
         what: `${app} read the event and rejected it.`,
-        look: "Sending the same event again gets the same answer. The response below should say what it objected to.",
+        look: "The response should say what it objected to.",
       };
     case 401:
     case 403:
@@ -189,7 +190,7 @@ function explainStatus(status: number, app: string): Explanation {
       };
     case 405:
       return {
-        what: `${app} doesn't accept POST requests at this address.`,
+        what: `${app} doesn’t accept POST requests at this address.`,
         look: "Check the endpoint URL. It may point at a page instead of the webhook route.",
       };
     case 410:
@@ -197,18 +198,18 @@ function explainStatus(status: number, app: string): Explanation {
     case 413:
       return { what: `The event is larger than ${app} accepts.`, look: "Raise its request size limit, then replay." };
     case 415:
-      return { what: `${app} doesn't accept JSON at this address.`, look: "Check the endpoint URL." };
+      return { what: `${app} doesn’t accept JSON at this address.`, look: "Check the endpoint URL." };
     case 429:
       return { what: `${app} is getting more requests than it allows.`, look: "Relay will wait longer before the next try." };
     case 502:
     case 504:
       return {
-        what: `The proxy in front of ${app} couldn't get an answer from it.`,
+        what: `The proxy in front of ${app} couldn’t get an answer from it.`,
         look: "The app itself is probably down or still starting.",
       };
     case 503:
       return {
-        what: `${app} said it isn't available right now.`,
+        what: `${app} said it isn’t available right now.`,
         look: "This is common during a restart, a deploy or an overload.",
       };
     default:
@@ -226,7 +227,7 @@ export function explainStop(reason: StopReason | null, attempts: number, app: st
     case "rejected":
       return `${app} turned this event down, and trying again would get the same answer.`;
     case "blocked":
-      return "The address isn't one Relay is allowed to send to.";
+      return "The address isn’t one Relay is allowed to send to.";
     default:
       return `All ${attempts} tries failed.`;
   }

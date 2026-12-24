@@ -1,6 +1,6 @@
 import { db } from "../db";
 
-export type Health = "paused" | "failing" | "unsteady" | "answering" | "unused";
+export type Health = "paused" | "failing" | "unsteady" | "accepting" | "unused";
 
 export type DestinationSummary = {
   id: string;
@@ -97,7 +97,7 @@ export async function listDestinations(): Promise<DestinationSummary[]> {
           ? "unused"
           : row.last_failed
             ? "unsteady"
-            : "answering";
+            : "accepting";
     return {
       id: row.id,
       name: row.name,
