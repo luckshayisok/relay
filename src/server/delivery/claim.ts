@@ -65,18 +65,23 @@ export async function claimDue(limit: number) {
 
     const deliveries = await tx.delivery.findMany({
       where: { id: { in: claimed.map(({ id }) => id) } },
-      include: { event: true, destination: true },
+      include: { event: true },
       orderBy: { nextAttemptAt: "asc" },
     });
-    const jobs = deliveries.map(({ destination, event, ...delivery }) => ({
-      delivery,
-      event,
-      destination,
-      attemptId: newId("att"),
-      /** Which try this is. Also proves, later, that the delivery is still ours. */
-      number: delivery.attemptCount,
-      url: destination.url ?? `${appUrl()}/simulated/${destination.id}`,
-    }));
+    // Not part of the query above: Prisma would load both at once, and a transaction has only one connection.
+    const destinations = await tx.destination.findMany({ where: { id: { in: deliveries.map((delivery) => delivery.destinationId) } } });
+    const jobs = deliveries.map(({ event, ...delivery }) => {
+      const destination = destinations.find(({ id }) => id === delivery.destinationId)!;
+      return {
+        delivery,
+        event,
+        destination,
+        attemptId: newId("att"),
+        /** Which try this is. Also proves, later, that the delivery is still ours. */
+        number: delivery.attemptCount,
+        url: destination.url ?? `${appUrl()}/simulated/${destination.id}`,
+      };
+    });
 
     // Only a worker that died leaves a try without an ending.
     await tx.$executeRaw`

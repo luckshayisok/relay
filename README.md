@@ -83,7 +83,7 @@ On a host that keeps processes running, you don't need step 3. Set `DATABASE_URL
 - **The database's certificate isn't checked**, because Supabase signs its own. The connection is encrypted.
 - **The overview draws the last 600 events** of a period. The counts beside it always cover all of them.
 - **The test of `schedule.sql` uses stand-ins** for pg_cron, pg_net and Supabase's vault, because the Postgres that comes with the tests doesn't have them.
-- **When developing:** after adding a folder under `src/app`, save a change to `src/app/globals.css` once. Otherwise the styles used in it are missing until the next start. A warning about `client.query()` comes from inside Prisma and does no harm.
+- **When developing:** after adding a folder under `src/app`, save a change to `src/app/globals.css` once. Otherwise the styles used in it are missing until the next start.
 
 ## Assumptions
 

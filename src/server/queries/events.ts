@@ -141,28 +141,23 @@ export async function listSources(): Promise<string[]> {
 
 /** Everything about one event, including deliveries that a replay replaced. */
 export async function getEvent(id: string) {
-  // One snapshot for both. Otherwise a replay that lands in between leaves a delivery without a state.
-  const [event, states] = await db.$transaction([
+  // One snapshot for all three. Otherwise a replay that lands in between leaves a delivery without a state.
+  const [event, destinations, states] = await db.$transaction([
     db.event.findUnique({
       where: { id },
-      include: {
-        deliveries: {
-          include: { destination: true, replay: true, attempts: { orderBy: { number: "asc" } } },
-          orderBy: { createdAt: "asc" },
-        },
-      },
+      include: { deliveries: { include: { attempts: { orderBy: { number: "asc" } } }, orderBy: { createdAt: "asc" } } },
     }),
+    db.destination.findMany({ where: { deliveries: { some: { eventId: id } } }, orderBy: [{ name: "asc" }, { id: "asc" }] }),
     db.$queryRaw<{ id: string; state: DeliveryState }[]>`SELECT id, state FROM current_delivery WHERE event_id = ${id}`,
   ], { isolationLevel: "RepeatableRead" });
   if (!event) return null;
 
   const stateOf = new Map(states.map(({ id, state }) => [id, state]));
-  const byDestination = Map.groupBy(event.deliveries, (delivery) => delivery.destinationId);
-  const journeys = [...byDestination.values()].map((deliveries) => {
-    const current = deliveries.find((delivery) => delivery.supersededAt === null)!;
-    return { destination: current.destination, current, state: stateOf.get(current.id)!, deliveries };
+  const journeys = destinations.map((destination) => {
+    const deliveries = event.deliveries.filter(({ destinationId }) => destinationId === destination.id);
+    const current = deliveries.find(({ supersededAt }) => supersededAt === null)!;
+    return { destination, current, state: stateOf.get(current.id)!, deliveries };
   });
-  journeys.sort((a, b) => a.destination.name.localeCompare(b.destination.name));
   return { ...event, journeys };
 }
 
