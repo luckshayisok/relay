@@ -11,7 +11,7 @@ import { getRegister } from "@/server/queries/overview";
 import { setAside } from "@/server/replay";
 import { isValidSession, newSession, SESSION_SECONDS } from "@/server/session";
 import { tidy } from "@/server/tidy";
-import { addDestination, currentDelivery, deliverDue, sendEvent, sendEvents, startApp } from "./support/helpers";
+import { addDestination, currentDelivery, deliverDue, sendEvent, sendEvents, startApp, untilHeldUp } from "./support/helpers";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -53,6 +53,23 @@ describe("the demo", () => {
     expect(await tidy()).toMatchObject({ demoReset: false });
     await db.$executeRaw`UPDATE event SET received_at = now() - interval '21 hours'`;
     expect(await tidy()).toMatchObject({ demoReset: true });
+    expect(await db.event.count()).toBeGreaterThan(100);
+  });
+
+  test("starts over without getting in the way of a worker", async () => {
+    vi.stubEnv("DEMO_MODE", "true");
+    await addDestination("http://127.0.0.1:9");
+    await sendEvent();
+
+    // A worker locks the deliveries first and then looks at their events.
+    let startingOver!: Promise<void>;
+    await db.$transaction(async (worker) => {
+      await worker.$executeRaw`UPDATE delivery SET updated_at = now()`;
+      startingOver = resetDemo();
+      await untilHeldUp(1);
+      expect(await worker.event.count()).toBe(1);
+    });
+    await startingOver;
     expect(await db.event.count()).toBeGreaterThan(100);
   });
 

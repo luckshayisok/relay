@@ -3,7 +3,7 @@ import { db } from "../db";
 import { appUrl } from "../env";
 
 /** Any number, as long as every worker uses the same one. */
-const CLAIM_LOCK = 7_205_110;
+export const CLAIM_LOCK = 7_205_110;
 
 /**
  * How much longer than its own time limit a delivery stays reserved. After that

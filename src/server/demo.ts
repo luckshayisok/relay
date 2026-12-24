@@ -5,6 +5,7 @@ import { makePurchase, makeSample, type Random, type Sample, SAMPLE_TYPES } from
 import { RELAY_SOURCE, wants } from "@/lib/subscriptions";
 import { ALERT_TYPE } from "./alerts";
 import { db } from "./db";
+import { CLAIM_LOCK } from "./delivery/claim";
 import { describeEvent } from "./describe";
 import { appUrl, env } from "./env";
 
@@ -161,7 +162,24 @@ export async function resetDemo(now = Date.now()): Promise<void> {
   }
 
   await db.$transaction(async (tx) => {
-    await tx.$executeRaw`TRUNCATE event, destination, replay, incident CASCADE`;
+    // Workers wait here instead of taking on something that is about to disappear.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CLAIM_LOCK})`;
+    // Emptying the tables needs all of them at once, and whoever is still busy holds some
+    // while waiting for others. So this never insists: it lets go after a moment, gives
+    // them time to finish, and tries again.
+    await tx.$executeRaw`
+      DO $$ BEGIN
+        SET LOCAL lock_timeout = '200ms';
+        WHILE clock_timestamp() < now() + interval '10 seconds' LOOP
+          BEGIN
+            TRUNCATE event, destination, replay, incident CASCADE;
+            RETURN;
+          EXCEPTION WHEN lock_not_available THEN
+            PERFORM pg_sleep(random() / 10);
+          END;
+        END LOOP;
+        RAISE EXCEPTION 'The database was too busy to start the demo over.';
+      END $$`;
     await tx.destination.createMany({ data: destinations });
     await tx.event.createMany({ data: rows.events });
     await tx.incident.createMany({ data: [...rows.incidents.values()] });
