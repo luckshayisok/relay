@@ -172,7 +172,9 @@ function stepsFor(outage: OutageReport): Step[] {
             </div>
           )}
           <p className="mt-2">
-            Relay notices by itself when it’s back{events.waiting > 0 && " and then sends everything that’s still waiting"}.
+            {events.waiting > 0
+              ? "Relay notices by itself when it’s back and then sends everything that’s still waiting."
+              : "Relay finds out whether it’s back with the next event for it."}
             {canCheck && " To find out right away, send it one event."}
           </p>
         </>

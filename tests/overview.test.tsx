@@ -110,6 +110,8 @@ describe("while an app is down", () => {
     expect(text).toContain("Relay stopped sending 3 events, because trying again would get the same answer.");
     expect(text).toContain("The response should say what it objected to. unknown field: kind");
     expect(text).not.toMatch(/ran out of tries|Give it longer/);
+    // Nothing is waiting any more, so Relay has no reason to try again by itself.
+    expect(text).toContain("Relay finds out whether it’s back with the next event for it. To find out right away, send it one event.");
   });
 
   test("events that need someone are the headline, without hiding a second app that is down", async () => {
