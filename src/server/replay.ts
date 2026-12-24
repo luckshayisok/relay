@@ -2,8 +2,9 @@ import { newId } from "@/lib/ids";
 import type { ReplayScope } from "@/generated/prisma/enums";
 import { db, type Db } from "./db";
 
+/** Counted in events, because that is what people see. One event can go to several apps. */
 export type ReplayResult = {
-  /** Deliveries that will go out again. */
+  /** Will go out again. */
   started: number;
   /** Left alone, because they were already on their way or had already arrived. */
   skipped: number;
@@ -27,7 +28,10 @@ export async function replay(
   return db.$transaction(async (tx) => {
     const owed = await retire(tx, deliveryIds, ["delivered", "failed", "set_aside"]);
     await startDeliveries(tx, owed, scope, requestedBy);
-    return { started: owed.length, skipped: deliveryIds.length - owed.length };
+    const [{ asked }] = await tx.$queryRaw<{ asked: number }[]>`
+      SELECT count(DISTINCT event_id)::int AS asked FROM delivery WHERE id = ANY(${deliveryIds})`;
+    const started = new Set(owed.map(({ event_id }) => event_id)).size;
+    return { started, skipped: asked - started };
   });
 }
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { count, duration, number } from "@/lib/format";
-import { openOutages, settledOutages, singleFailures } from "@/server/queries/attention";
+import { openOutages, pulse, settledOutages, singleFailures } from "@/server/queries/attention";
 import { ButtonLink } from "@/ui/button";
 import { Time } from "@/ui/clock";
 import { PageHeading, SectionHeading, Sheet } from "@/ui/layout";
@@ -12,8 +12,7 @@ import { Stopped } from "./stopped";
 export const metadata: Metadata = { title: "Needs you" };
 
 export default async function NeedsYou() {
-  const [outages, singles, settled] = await Promise.all([openOutages(), singleFailures(), settledOutages(6)]);
-  const needsYou = outages.reduce((sum, { events }) => sum + events.needsYou, 0) + singles.length;
+  const [{ needsYou }, outages, singles, settled] = await Promise.all([pulse(), openOutages(), singleFailures(), settledOutages(6)]);
   const inHand = outages.filter(({ events }) => events.needsYou === 0);
 
   return (

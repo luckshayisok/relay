@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { explain, type Explanation, type Outcome, resultLabel } from "@/lib/explain";
 import { earliestGiveUp, presetThatCovers, type PresetName, type RetryPolicy } from "@/lib/retry";
 import { type EventState, stateFromSeverity } from "@/lib/states";
@@ -10,18 +11,20 @@ export type OutageReport = {
   destination: { id: string; name: string; paused: boolean; maxInFlight: number } & RetryPolicy;
   startedAt: Date;
   recoveredAt: Date | null;
+  /** The outage the app is in now, if it came back after this one and then went down again. */
+  downAgain: { id: string; startedAt: Date } | null;
   /** What came back, most common first, e.g. "503 Service Unavailable" 118 times. */
   answers: { label: string; count: number }[];
-  /** The latest thing that went wrong, in words. */
-  lastFailure: ({ label: string; at: Date } & Explanation) | null;
-  /** Events caught in it, and where each of them stands now. */
-  events: { total: number; arrived: number; waiting: number; needsYou: number; setAside: number };
+  /** The latest thing that went wrong, in words. `answer` is null if nothing came back at all. */
+  lastFailure: ({ answer: string | null; body: string | null; at: Date } & Explanation) | null;
+  /** Events caught in it, and where each of them stands now. `rejected` is part of `needsYou`. */
+  events: { total: number; arrived: number; waiting: number; needsYou: number; rejected: number; setAside: number };
   /** The same events one by one, oldest first. */
   marks: { id: string; state: EventState }[];
   customers: string[];
   /** While it lasts: when the first event will run out of tries, at the earliest. */
   givesUpAt: Date | null;
-  /** The gentlest retry preset that would have outlasted it, if the current one didn't. */
+  /** The gentlest retry preset that would have outlasted it, if more patience is all it took. */
   suggestedPreset: PresetName | null;
 };
 
@@ -52,15 +55,20 @@ async function outages(condition: string, limit = 50): Promise<OutageReport[]> {
 }
 
 async function describeOutage(id: string): Promise<OutageReport> {
-  const [incident, [counts], marks, customers, answers, [last], waiting] = await Promise.all([
+  const [incident, [downAgain], [counts], marks, customers, answers, [last], waiting] = await Promise.all([
     db.incident.findUniqueOrThrow({ where: { id }, include: { destination: true } }),
+    db.$queryRaw<{ id: string; startedAt: Date }[]>`
+      SELECT newer.id, newer.started_at AS "startedAt"
+      FROM incident newer JOIN incident this USING (destination_id)
+      WHERE this.id = ${id} AND newer.id <> ${id} AND newer.recovered_at IS NULL`,
     db.$queryRaw<
-      { total: number; arrived: number; waiting: number; needs_you: number; set_aside: number }[]
+      { total: number; arrived: number; waiting: number; needs_you: number; rejected: number; set_aside: number }[]
     >`
       SELECT count(*)::int AS total,
              count(*) FILTER (WHERE status = 'delivered')::int AS arrived,
              count(*) FILTER (WHERE status IN ('pending', 'delivering'))::int AS waiting,
              count(*) FILTER (WHERE status = 'failed')::int AS needs_you,
+             count(*) FILTER (WHERE status = 'failed' AND stop_reason <> 'out_of_tries')::int AS rejected,
              count(*) FILTER (WHERE status = 'set_aside')::int AS set_aside
       FROM current_delivery WHERE incident_id = ${id}`,
     db.$queryRaw<{ event_id: string; severity: number }[]>`
@@ -91,7 +99,8 @@ async function describeOutage(id: string): Promise<OutageReport> {
     earliestGiveUp(delivery.nextAttemptAt!, delivery.attemptCount, destination).getTime(),
   );
   const lastedSec = ((recoveredAt ?? new Date()).getTime() - startedAt.getTime()) / 1000;
-  const suggestedPreset = counts.needs_you > 0 ? presetThatCovers(lastedSec) : null;
+  // Patience doesn't help with an event the app turned down.
+  const suggestedPreset = counts.needs_you > 0 && counts.rejected === 0 ? presetThatCovers(lastedSec) : null;
 
   return {
     id,
@@ -106,16 +115,20 @@ async function describeOutage(id: string): Promise<OutageReport> {
     },
     startedAt,
     recoveredAt,
+    downAgain: downAgain ?? null,
     answers: answers.map(({ outcome, status, code, count }) => ({
       label: resultLabel({ outcome, responseStatus: status, errorCode: code, durationMs: null }),
       count,
     })),
-    lastFailure: last ? { label: resultLabel(last), at: last.startedAt, ...explain(last, destination.name) } : null,
+    lastFailure: last
+      ? { answer: last.responseStatus ? resultLabel(last) : null, body: last.responseBody, at: last.startedAt, ...explain(last, destination.name) }
+      : null,
     events: {
       total: counts.total,
       arrived: counts.arrived,
       waiting: counts.waiting,
       needsYou: counts.needs_you,
+      rejected: counts.rejected,
       setAside: counts.set_aside,
     },
     marks: marks.map(({ event_id, severity }) => ({ id: event_id, state: stateFromSeverity(severity) })),
@@ -141,12 +154,16 @@ export async function singleFailures() {
 
 export type SingleFailure = Awaited<ReturnType<typeof singleFailures>>[number];
 
-/** For the navigation: how many events need someone, and whether anything is moving. */
-export async function pulse(): Promise<{ needsYou: number; moving: boolean }> {
+/**
+ * How many events need someone, and whether anything is moving. An event that failed at
+ * two apps is still one event. Asked once per page view, so the headline and the
+ * navigation can't show different numbers.
+ */
+export const pulse = cache(async (): Promise<{ needsYou: number; moving: boolean }> => {
   const [row] = await db.$queryRaw<{ needs_you: number; moving: boolean }[]>`
     SELECT (SELECT count(DISTINCT event_id) FROM delivery WHERE status = 'failed' AND superseded_at IS NULL)::int AS needs_you,
            EXISTS (SELECT 1 FROM delivery JOIN destination ON destination.id = delivery.destination_id
                    WHERE delivery.status IN ('pending', 'delivering') AND destination.paused_at IS NULL
                      AND delivery.next_attempt_at < now() + interval '2 minutes') AS moving`;
   return { needsYou: row.needs_you, moving: row.moving };
-}
+});

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { count } from "@/lib/format";
-import { openOutages, singleFailures } from "@/server/queries/attention";
+import { openOutages, pulse, singleFailures } from "@/server/queries/attention";
 import { listDestinations } from "@/server/queries/destinations";
 import { listEvents } from "@/server/queries/events";
 import { getRegister, hasAnyEvents, stalledSince, type Window, WINDOWS } from "@/server/queries/overview";
@@ -20,7 +20,8 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
   const asked = String((await searchParams).window ?? "");
   const window: Window = Object.hasOwn(WINDOWS, asked) ? (asked as Window) : "24h";
 
-  const [register, outages, singles, stalled, destinations, latest] = await Promise.all([
+  const [{ needsYou }, register, outages, singles, stalled, destinations, latest] = await Promise.all([
+    pulse(),
     getRegister(window),
     openOutages(),
     singleFailures(),
@@ -32,7 +33,15 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
 
   return (
     <>
-      <Verdict register={register} during={WINDOW_NAMES[window]} outages={outages} singles={singles} stalled={stalled} destinations={destinations} />
+      <Verdict
+        needsYou={needsYou}
+        register={register}
+        during={WINDOW_NAMES[window]}
+        outages={outages}
+        singles={singles}
+        stalled={stalled}
+        destinations={destinations}
+      />
 
       <section aria-labelledby="register" className="grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div>
@@ -96,7 +105,7 @@ export default async function Overview({ searchParams }: PageProps<"/">) {
                         {destination.needsYou > 0 && (
                           <span className="text-warning-text">
                             {", "}
-                            {count(destination.needsYou, "event needs", "events need")} you
+                            {count(destination.needsYou, "needs", "need")} you
                           </span>
                         )}
                       </p>

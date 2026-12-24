@@ -5,10 +5,11 @@ import { count, duration, number } from "@/lib/format";
 import { guaranteedCoverageSec, RETRY_PRESETS, schedule } from "@/lib/retry";
 import { STATE_LABEL } from "@/lib/states";
 import type { OutageReport } from "@/server/queries/attention";
-import { ActButton } from "@/ui/button";
+import { ActButton, ButtonLink } from "@/ui/button";
 import { Since, Time } from "@/ui/clock";
 import { CopyButton } from "@/ui/copy";
 import { Sheet } from "@/ui/layout";
+import { ResponseBody } from "@/ui/payload";
 import { Mark } from "@/ui/state";
 import { eventsHref } from "../events/filter";
 import { type Step, Steps } from "./steps";
@@ -24,7 +25,7 @@ export function Outage({ outage }: { outage: OutageReport }) {
       <article aria-labelledby={outage.id}>
         <header className="px-4 pt-5 sm:px-6">
           <h2 id={outage.id} className="text-xl">
-            {recoveredAt ? `${app} was down for ${lasted}` : `${app} isn’t answering`}
+            {recoveredAt ? `${app} was down for ${lasted}` : `${app} isn’t accepting events`}
           </h2>
           <p className="mt-1 text-soft">
             {recoveredAt ? (
@@ -65,7 +66,7 @@ export function Outage({ outage }: { outage: OutageReport }) {
               </Link>
             </Fact>
             {answers.length > 0 && (
-              <Fact name={`What ${app} answered`}>
+              <Fact name="What came back">
                 {answers.map(({ label, count }) => (
                   <span key={label} className="flex justify-between gap-4">
                     {label} <span className="tabular-nums">{number(count)}</span>
@@ -104,18 +105,20 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 );
 
-function standing({ recoveredAt, events: { total, arrived, waiting, needsYou } }: OutageReport): string {
+function standing({ recoveredAt, downAgain, events: { total, arrived, waiting, needsYou, rejected } }: OutageReport): string {
   if (needsYou === 0) {
     if (waiting === 0) return "";
-    const doing = recoveredAt ? "Relay is sending" : "Relay is holding on to";
+    const doing = recoveredAt && !downAgain ? "Relay is sending" : "Relay is holding on to";
     return arrived === 0 ? `${doing} ${count(waiting, "event")}.` : `${number(arrived)} of ${count(total, "event")} ${arrived === 1 ? "has" : "have"} arrived. ${doing} the rest.`;
   }
   const rest = waiting > 0 ? ` ${count(waiting, "is", "are")} still being tried.` : "";
-  return `Relay ran out of tries for ${count(needsYou, "event")}.${rest}`;
+  if (rejected === 0) return `Relay ran out of tries for ${count(needsYou, "event")}.${rest}`;
+  const why = rejected === needsYou ? ", because trying again would get the same answer" : "";
+  return `Relay stopped sending ${count(needsYou, "event")}${why}.${rest}`;
 }
 
 function stepsFor(outage: OutageReport): Step[] {
-  const { id, destination, recoveredAt, events, lastFailure, suggestedPreset } = outage;
+  const { id, destination, recoveredAt, downAgain, events, lastFailure, suggestedPreset } = outage;
   const app = destination.name;
   const steps: Step[] = [];
   const canCheck = !destination.paused && events.waiting + events.needsYou > 0;
@@ -137,10 +140,21 @@ function stepsFor(outage: OutageReport): Step[] {
     });
   }
 
-  if (recoveredAt) {
+  if (recoveredAt && downAgain) {
     steps.push({
-      title: `${app} is answering again`,
-      body: <>It accepted an event at <Time at={recoveredAt} as="phrase" />.</>,
+      title: `Get ${app} working`,
+      body: (
+        <>
+          It came back at <Time at={recoveredAt} as="phrase" />, but it hasn’t accepted anything since{" "}
+          <Time at={downAgain.startedAt} as="phrase" />.
+        </>
+      ),
+      actions: <ButtonLink href={`#${downAgain.id}`}>See what’s wrong now</ButtonLink>,
+    });
+  } else if (recoveredAt) {
+    steps.push({
+      title: `${app} came back`,
+      body: <>The first event got through at <Time at={recoveredAt} as="phrase" />.</>,
       done: true,
     });
   } else {
@@ -149,8 +163,14 @@ function stepsFor(outage: OutageReport): Step[] {
       body: lastFailure && (
         <>
           <p>
-            Its last answer was {lastFailure.label}, <Since at={lastFailure.at} />. {lastFailure.what} {lastFailure.look}
+            {lastFailure.answer ? `Its last answer was ${lastFailure.answer}, ` : "The last try was "}
+            <Since at={lastFailure.at} />. {lastFailure.what} {lastFailure.look}
           </p>
+          {lastFailure.body && (
+            <div className="mt-3">
+              <ResponseBody body={lastFailure.body} />
+            </div>
+          )}
           <p className="mt-2">
             Relay notices by itself when it’s back{events.waiting > 0 && " and then sends everything that’s still waiting"}.
             {canCheck && " To find out right away, send it one event."}
@@ -171,9 +191,12 @@ function stepsFor(outage: OutageReport): Step[] {
 
   if (events.needsYou > 0) {
     steps.push({
-      title: `Replay the ${count(events.needsYou, "event")} that ran out of tries`,
-      body: `They go out oldest first, at most ${number(destination.maxInFlight)} at a time so ${app} isn’t flooded. If one did get through before, ${app} can recognise it by its idempotency key.`,
-      actions: recoveredAt && !destination.paused ? (
+      title: `Replay the ${count(events.needsYou, "event")} that didn’t get through`,
+      body:
+        events.needsYou === 1
+          ? `If it did arrive after all, ${app} can recognise it by its idempotency key.`
+          : `They go out oldest first, at most ${number(destination.maxInFlight)} at a time so ${app} isn’t flooded. If one did arrive after all, ${app} can recognise it by its idempotency key.`,
+      actions: recoveredAt && !downAgain && !destination.paused ? (
         <>
           {replayAll("primary")}
           {events.needsYou > 1 && (
@@ -187,7 +210,7 @@ function stepsFor(outage: OutageReport): Step[] {
       ),
     });
   } else if (recoveredAt && events.waiting > 0) {
-    steps.push({ title: `Wait for the last ${count(events.waiting, "event")}`, body: "Relay is sending them. You don’t have to stay on this page." });
+    steps.push({ title: `Wait for the last ${count(events.waiting, "event")}`, body: "Relay is taking care of them, so you don’t have to stay on this page." });
   }
 
   if (suggestedPreset) {
@@ -197,8 +220,8 @@ function stepsFor(outage: OutageReport): Step[] {
       body: (
         <>
           {app} is set to {count(tries, "try", "tries")} over about {duration(guaranteedCoverageSec(destination))}. The {suggestedPreset}{" "}
-          schedule keeps going for at least {duration(guaranteedCoverageSec(RETRY_PRESETS[suggestedPreset]))}, so Relay would have
-          got these through without you.
+          schedule keeps going for at least {duration(guaranteedCoverageSec(RETRY_PRESETS[suggestedPreset]))}, so{" "}
+          {recoveredAt ? "Relay would have got these through without you" : "Relay would still be trying, and nothing would need you yet"}.
         </>
       ),
       actions: (

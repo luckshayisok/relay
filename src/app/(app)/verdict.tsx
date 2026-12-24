@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { replayOutage } from "@/app/actions";
-import { count, duration, number } from "@/lib/format";
+import { count, duration, list, number } from "@/lib/format";
 import type { OutageReport, SingleFailure } from "@/server/queries/attention";
 import type { DestinationSummary } from "@/server/queries/destinations";
 import type { Register } from "@/server/queries/overview";
@@ -8,6 +8,8 @@ import { ActButton, ButtonLink } from "@/ui/button";
 import { Time } from "@/ui/clock";
 
 type Situation = {
+  /** Events, not deliveries: one that failed at two apps counts once. */
+  needsYou: number;
   register: Register;
   /** The range on screen, as words: "24 hours". */
   during: string;
@@ -29,16 +31,20 @@ export function Verdict(situation: Situation) {
   );
 }
 
-function judge({ register, during, outages, singles, stalled, destinations }: Situation): { title: string; body: ReactNode; action?: ReactNode } {
-  const inOutages = outages.reduce((sum, { events }) => sum + events.needsYou, 0);
-  const needsYou = inOutages + singles.length;
-  // The list is sorted by urgency, so the first of each kind is the one to talk about.
-  const down = outages.find(({ recoveredAt }) => recoveredAt === null);
+function judge(situation: Situation): { title: string; body: ReactNode; action?: ReactNode } {
+  const { needsYou, register, during, outages, singles, stalled, destinations } = situation;
+  // The list is sorted by urgency, so this is the one to talk about.
   const gaveUp = outages.find(({ events }) => events.needsYou > 0);
-  // Something that needs a person is the headline, but it must not hide a second app that is down.
+  // Something that needs a person is the headline, but it must not hide any other app that is down.
+  const down = outages.filter((outage) => outage.recoveredAt === null && outage !== gaveUp);
+  const downApps = list(down.map(({ destination }) => destination.name));
+  const [are, arent, they, them] = down.length === 1 ? ["is", "isn’t", "it", "it"] : ["are", "aren’t", "they", "them"];
+  const waiting = down.some(({ events }) => events.waiting > 0);
+  // One event can be waiting for two apps, so the numbers of several apps can't be added up.
+  const held = down.length === 1 ? count(down[0].events.waiting, "event") : "the events";
   const meanwhile =
-    down && down !== gaveUp
-      ? ` ${down.destination.name} isn’t answering right now, and Relay is holding on to ${count(down.events.waiting, "event")} for it.`
+    down.length > 0
+      ? ` ${downApps} ${arent} accepting anything right now${waiting ? `, and Relay is holding on to ${held} for ${them}` : ""}.`
       : "";
 
   if (stalled) {
@@ -57,21 +63,33 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
   if (needsYou > 0) {
     const title = `${count(needsYou, "event needs", "events need")} you.`;
     if (!gaveUp) {
+      const [it, apps] = [needsYou === 1 ? "it" : "them", new Set(singles.map(({ destination }) => destination.name))];
       return {
         title,
-        body: `Trying again wouldn’t have helped, so Relay stopped and kept ${needsYou === 1 ? "it" : "them"} for you.${meanwhile}`,
+        body: `Relay couldn’t get ${it} to ${list([...apps])}, so it stopped trying and kept ${it} for you.${meanwhile}`,
         action: <ButtonLink look="primary" href="/needs-you">See why</ButtonLink>,
       };
     }
     const app = gaveUp.destination.name;
+    const rest = needsYou - gaveUp.events.needsYou;
+    const these = rest > 0 ? `${number(gaveUp.events.needsYou)} of them` : "these";
+    const others = outages.filter(({ id, recoveredAt, events }) => id !== gaveUp.id && recoveredAt && events.needsYou > 0);
+    const alsoMissing = new Set([...others, ...singles].map(({ destination }) => destination.name));
+    const elsewhere =
+      rest > 0
+        ? ` ${rest === 1 ? "One more was" : `${number(rest)} more were`} stopped for another reason.`
+        : alsoMissing.size > 0
+          ? ` ${list([...alsoMissing])} missed some of them too.`
+          : "";
     if (!gaveUp.recoveredAt) {
       return {
         title,
         body: (
           <>
-            {app} hasn’t accepted anything since <Time at={gaveUp.startedAt} as="phrase" />
-            {gaveUp.lastFailure && `. Its last answer was ${gaveUp.lastFailure.label}`}. Nothing is lost, but it has to be
-            working again before these can go through.
+            {app} hasn’t accepted anything since <Time at={gaveUp.startedAt} as="phrase" />.{" "}
+            {gaveUp.lastFailure?.answer ? `Its last answer was ${gaveUp.lastFailure.answer}.` : gaveUp.lastFailure?.what} Nothing is
+            lost, but it has to be working again before {these} can go through.
+            {elsewhere}
             {meanwhile}
           </>
         ),
@@ -79,18 +97,20 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
       };
     }
     const lasted = duration((gaveUp.recoveredAt.getTime() - gaveUp.startedAt.getTime()) / 1000);
-    const rest = needsYou - gaveUp.events.needsYou;
     return {
       title,
       body: (
         <>
-          {app} was down for {lasted} from <Time at={gaveUp.startedAt} as="phrase" />. It’s answering again, but Relay had
-          already run out of tries for {rest > 0 ? number(gaveUp.events.needsYou) : "these"}.
-          {rest > 0 && ` ${rest === 1 ? "One more was" : `${number(rest)} more were`} stopped for another reason.`}
+          {app} was down for {lasted} from <Time at={gaveUp.startedAt} as="phrase" />. It came back, but Relay had already{" "}
+          {gaveUp.events.rejected > 0 ? "stopped sending" : "run out of tries for"} {these}.
+          {elsewhere}
           {meanwhile}
         </>
       ),
-      action: (
+      // Replaying into an app that is down again would only use up the tries again.
+      action: gaveUp.downAgain ? (
+        <ButtonLink look="primary" href="/needs-you">See what to do</ButtonLink>
+      ) : (
         <>
           <ActButton look="primary" busyLabel="Replaying…" action={replayOutage.bind(null, gaveUp.id, "all")}>
             Replay {count(gaveUp.events.needsYou, "event")} to {app}
@@ -103,22 +123,22 @@ function judge({ register, during, outages, singles, stalled, destinations }: Si
     };
   }
 
-  if (down) {
+  if (down.length > 0) {
+    const deadlines = down.flatMap(({ givesUpAt }) => givesUpAt?.getTime() ?? []);
     return {
-      title: `${down.destination.name} isn’t answering.`,
-      body: down.events.waiting === 0 ? "Nothing is waiting for it right now. The next event it should get will show whether it’s back." : (
+      title: `${downApps} ${arent} accepting events.`,
+      body: !waiting ? `Nothing is waiting for ${them} right now. Relay finds out whether ${they} ${are} back with the next event.` : (
         <>
-          Relay is holding on to {count(down.events.waiting, "event")} for it and keeps trying, so there’s nothing for you to do
-          yet.
-          {down.givesUpAt && (
+          Relay is holding on to {held} for {them} and keeps trying, so there’s nothing for you to do yet.
+          {deadlines.length > 0 && (
             <>
               {" "}
-              If it isn’t back by <Time at={down.givesUpAt} as="phrase" />, the first of them will need you.
+              If {they} {arent} back by <Time at={new Date(Math.min(...deadlines))} as="phrase" />, the first of these events will need you.
             </>
           )}
         </>
       ),
-      action: <ButtonLink href="/needs-you">See what it’s answering</ButtonLink>,
+      action: <ButtonLink href="/needs-you">See what’s going on</ButtonLink>,
     };
   }
 

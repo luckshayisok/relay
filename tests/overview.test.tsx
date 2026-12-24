@@ -1,22 +1,26 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
+import { Outage } from "@/app/(app)/needs-you/outage";
+import NeedsYou from "@/app/(app)/needs-you/page";
 import { Verdict } from "@/app/(app)/verdict";
 import { db } from "@/server/db";
-import { openOutages, settledOutages, singleFailures } from "@/server/queries/attention";
+import { openOutages, pulse, settledOutages, singleFailures } from "@/server/queries/attention";
 import { listDestinations } from "@/server/queries/destinations";
 import { getRegister, stalledSince } from "@/server/queries/overview";
 import { replay, setAside } from "@/server/replay";
 import { addDestination, deliverDue, deliverUntilSettled, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
 
+/** The words on the screen, without the markup. */
+const read = (element: ReactNode) =>
+  renderToStaticMarkup(element).replace(/<\/(h1|h2|h3|p|a|button)>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+
 /** The top of the overview as someone would read it, made from the same queries as the page. */
 async function overview(): Promise<string> {
-  const [register, outages, singles, stalled, destinations] = await Promise.all([
-    getRegister("24h"), openOutages(), singleFailures(), stalledSince(), listDestinations(),
+  const [{ needsYou }, register, outages, singles, stalled, destinations] = await Promise.all([
+    pulse(), getRegister("24h"), openOutages(), singleFailures(), stalledSince(), listDestinations(),
   ]);
-  const html = renderToStaticMarkup(
-    <Verdict register={register} during="24 hours" outages={outages} singles={singles} stalled={stalled} destinations={destinations} />,
-  );
-  return html.replace(/<\/(h1|p|a|button)>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  return read(<Verdict {...{ needsYou, register, outages, singles, stalled, destinations }} during="24 hours" />);
 }
 
 const failedIds = async () => (await db.delivery.findMany({ where: { status: "failed", supersededAt: null } })).map(({ id }) => id);
@@ -66,8 +70,8 @@ describe("while an app is down", () => {
     await sendEvents(3);
     await deliverDue();
     const text = await overview();
-    expect(text).toContain("Store API isn’t answering. Relay is holding on to 3 events for it and keeps trying, so there’s nothing for you to do yet.");
-    expect(text).toMatch(/If it isn’t back by .+, the first of them will need you/);
+    expect(text).toContain("Store API isn’t accepting events. Relay is holding on to 3 events for it and keeps trying, so there’s nothing for you to do yet.");
+    expect(text).toMatch(/If it isn’t back by .+, the first of these events will need you/);
   });
 
   test("once tries run out, names the app and its last answer", async () => {
@@ -80,7 +84,32 @@ describe("while an app is down", () => {
     expect(text).toContain("Its last answer was 503 Service Unavailable.");
 
     await setAside(await failedIds());
-    expect(await overview()).toContain("Store API isn’t answering. Nothing is waiting for it right now.");
+    expect(await overview()).toContain("Store API isn’t accepting events. Nothing is waiting for it right now.");
+  });
+
+  test("doesn't call it an answer when nothing came back", async () => {
+    const app = await startApp();
+    await addDestination(app.url, { name: "Store API", maxAttempts: 1 });
+    await app.stop();
+    await sendEvents(3);
+    await deliverDue();
+    const [outage] = await openOutages();
+    for (const text of [await overview(), read(<Outage outage={outage} />)]) {
+      expect(text).toContain("Nothing is listening at Store API’s address.");
+      expect(text).not.toContain("answer was");
+    }
+  });
+
+  test("doesn't promise that more tries would have helped with events the app turned down", async () => {
+    const app = await startApp(() => ({ status: 422, body: "unknown field: kind" }));
+    await addDestination(app.url, { name: "Store API" });
+    await sendEvents(3);
+    await deliverDue();
+    const [outage] = await openOutages();
+    const text = read(<Outage outage={outage} />);
+    expect(text).toContain("Relay stopped sending 3 events, because trying again would get the same answer.");
+    expect(text).toContain("The response should say what it objected to. unknown field: kind");
+    expect(text).not.toMatch(/ran out of tries|Give it longer/);
   });
 
   test("events that need someone are the headline, without hiding a second app that is down", async () => {
@@ -97,7 +126,7 @@ describe("while an app is down", () => {
 
     const text = await overview();
     expect(text).toContain("3 events need you. Store API was down for");
-    expect(text).toContain("Warehouse isn’t answering right now, and Relay is holding on to 4 events for it.");
+    expect(text).toContain("Warehouse isn’t accepting anything right now, and Relay is holding on to 4 events for it.");
     expect(text).toContain("Replay 3 events to Store API");
     expect((await openOutages()).map(({ destination }) => destination.name)).toEqual(["Store API", "Warehouse"]);
 
@@ -106,6 +135,63 @@ describe("while an app is down", () => {
     await skipWaits();
     await deliverDue();
     expect((await openOutages()).map(({ destination }) => destination.name)).toEqual(["Warehouse", "Store API"]);
+  });
+
+  test("an app that is down again isn't called back, and the replay has to wait", async () => {
+    let status = 503;
+    const app = await startApp(() => ({ status }));
+    await addDestination(app.url, { name: "Store API", maxAttempts: 1 });
+    await sendEvents(3);
+    await deliverDue();
+    status = 200;
+    await sendEvent();
+    await deliverDue();
+    // Long enough ago that failing again is a new outage and not the same one.
+    await db.$executeRaw`UPDATE incident SET started_at = started_at - interval '1 hour', recovered_at = recovered_at - interval '1 hour'`;
+    await db.$executeRaw`UPDATE attempt SET started_at = started_at - interval '1 hour', completed_at = completed_at - interval '1 hour'`;
+    await db.destination.updateMany({ data: { maxAttempts: 5 } });
+    expect(await overview()).toContain("Replay 3 events to Store API");
+
+    status = 503;
+    await sendEvents(4);
+    await deliverDue();
+    const text = await overview();
+    expect(text).toContain("It came back, but Relay had already run out of tries for these.");
+    expect(text).toContain("Store API isn’t accepting anything right now, and Relay is holding on to 4 events for it. See what to do");
+    expect(text).not.toContain("Replay");
+    const [earlier] = await openOutages();
+    expect(read(<Outage outage={earlier} />)).toMatch(/Get Store API working ?It came back at .+, but it hasn’t accepted anything since .+\. ?See what’s wrong now/);
+  });
+
+  test("names every app that is down, not just the first", async () => {
+    for (const name of ["Store API", "Warehouse"]) await addDestination((await startApp(() => ({ status: 503 }))).url, { name });
+    await sendEvents(3);
+    await deliverDue();
+    const text = await overview();
+    expect(text).toMatch(/(Store API and Warehouse|Warehouse and Store API) aren’t accepting events\. Relay is holding on to the events for them/);
+    expect(text).toMatch(/If they aren’t back by .+, the first of these events will need you/);
+  });
+
+  test("an event that failed at two apps is still one event", async () => {
+    let status = 503;
+    for (const name of ["Store API", "Warehouse"]) await addDestination((await startApp(() => ({ status }))).url, { name, maxAttempts: 1 });
+    await sendEvents(3);
+    await deliverDue();
+    status = 200;
+    await sendEvent();
+    await deliverDue();
+    expect(await overview()).toMatch(/^3 events need you\. .+ run out of tries for these\. (Store API|Warehouse) missed some of them too\./);
+    expect(read(await NeedsYou())).toMatch(/^3 events need you/);
+    // Six deliveries go out again, for three events.
+    expect(await replay(await failedIds(), "selection", "test")).toEqual({ started: 3, skipped: 0 });
+  });
+
+  test("an event that failed on its own is described as what it is", async () => {
+    const app = await startApp(() => ({ status: 503 }));
+    await addDestination(app.url, { name: "Store API", maxAttempts: 2 });
+    await sendEvent();
+    await deliverUntilSettled();
+    expect(await overview()).toContain("1 event needs you. Relay couldn’t get it to Store API, so it stopped trying and kept it for you.");
   });
 
   test("an outage is settled only when everything it caught has arrived", async () => {
