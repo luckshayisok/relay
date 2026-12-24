@@ -6,36 +6,49 @@
  * because GitHub doesn't show files this large.
  *
  * Left out: the app's own bookkeeping, which has account ids and the person's
- * connected services in it.
+ * connected services in it, and the second copy it keeps of every screenshot.
  *
  * Replaced: e-mail addresses, the names of the person and their computer account,
- * this computer's network address, and anything that looks like a key.
+ * this computer's network address, and anything that looks like a key. A script can't
+ * know what else is personal, so tell it: `npm run ai:export -- --remove "some words"`.
  */
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, networkInterfaces, userInfo } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 
+const { values: options } = parseArgs({
+  options: {
+    remove: { type: "string", multiple: true, default: [] },
+    // Claude Code names the folder after the project's path. If you moved the project, pass the old folder.
+    from: { type: "string", default: join(homedir(), ".claude", "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-")) },
+  },
+});
 const OUT = "ai/sessions";
-// Claude Code names the folder after the project's path. If you moved the project, pass the old folder.
-const SOURCE = process.argv[2] ?? join(homedir(), ".claude", "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
 
 const literally = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-const ownName = () => {
+function ownName() {
   try {
     return execFileSync("git", ["config", "user.name"], { encoding: "utf8" }).trim();
   } catch {
     return "";
   }
-};
+}
+const fullName = ownName();
 const ownAddresses = Object.values(networkInterfaces()).flat().filter((address) => !address.internal).map(({ address }) => address);
+
+// The full name first, then each part of it, because people and paths use them separately.
+const names = [fullName, ...fullName.split(/\s+/), ...options.remove].filter((name) => name.length > 2);
 
 const EMAIL = /[\w.+-]+@(?!(?:[\w-]+\.)*example\.\w+|anthropic\.com)(?:[\w-]+\.)+[a-z]{2,}/gi;
 const REPLACEMENTS = [
   [EMAIL, "[e-mail removed]"],
-  ...[ownName()].filter(Boolean).map((name) => [literally(name), "[name removed]"]),
+  ...names.map((name) => [literally(name), "[removed]"]),
   [literally(userInfo().username), "me"],
   ...ownAddresses.map((address) => [literally(address), "[local address]"]),
+  // Each connected service has an id that belongs to the account.
+  [/mcp__[0-9a-f]{8}-[0-9a-f-]{27}__/g, "mcp__service__"],
   [/\b(?:gh[pousr]_|github_pat_|sk-|[sr]k_live_|xox[abprs]-|AKIA|AIza)[\w-]{12,}/g, "[key removed]"],
   [/\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/g, "[token removed]"],
   [/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+@(?!127\.|localhost|\$)(?=[\w-]+\.)/g, "$1[password removed]@"],
@@ -43,12 +56,18 @@ const REPLACEMENTS = [
 
 const clean = (text) => REPLACEMENTS.reduce((result, [pattern, instead]) => result.replace(pattern, instead), text);
 
+const pictures = new Set();
+
 /** Works on the parsed values, so a replacement can't break the JSON around it. */
 function cleanAll(value) {
+  if (pictures.has(value)) return "[the same picture as above]";
   if (typeof value === "string") return clean(value);
   if (Array.isArray(value)) return value.map(cleanAll);
   if (value === null || typeof value !== "object") return value;
-  if (value.type === "base64") return value; // a screenshot
+  if (value.type === "base64" && !pictures.has(value.data)) {
+    pictures.add(value.data);
+    return value;
+  }
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cleanAll(inner)]));
 }
 
@@ -87,20 +106,20 @@ function readable(records) {
   return `# A session with the AI, in short\n\nThe raw file next to this one also has every result and screenshot.\n${lines.join("\n")}\n`;
 }
 
-const files = (await readdir(SOURCE)).filter((name) => name.endsWith(".jsonl"));
-if (files.length === 0) throw new Error(`There are no sessions in ${SOURCE}.`);
+const files = (await readdir(options.from)).filter((name) => name.endsWith(".jsonl"));
+if (files.length === 0) throw new Error(`There are no sessions in ${options.from}.`);
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
 for (const file of files) {
-  const lines = (await readFile(join(SOURCE, file), "utf8")).split("\n").filter(Boolean);
+  const lines = (await readFile(join(options.from, file), "utf8")).split("\n").filter(Boolean);
   const records = lines.map((line) => JSON.parse(line)).filter(isConversation).map(cleanAll);
   const name = `${records.find(({ timestamp }) => timestamp).timestamp.slice(0, 10)}-${file.slice(0, 8)}`;
   const raw = records.map((record) => JSON.stringify(record)).join("\n") + "\n";
   const short = readable(records);
 
   const withoutImages = raw.replace(/"data":"[A-Za-z0-9+/=]{200,}"/g, "") + short;
-  const missed = [literally(userInfo().username), EMAIL].flatMap((pattern) => withoutImages.match(pattern) ?? []);
+  const missed = [EMAIL, ...[...names, userInfo().username].map(literally)].flatMap((pattern) => withoutImages.match(pattern) ?? []);
   if (missed.length > 0) throw new Error(`${file} still has ${missed.length} personal details in it. Nothing more was written.`);
 
   await writeFile(join(OUT, `${name}.jsonl`), raw);
