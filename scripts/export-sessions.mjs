@@ -6,11 +6,13 @@
  * because GitHub doesn't show files this large.
  *
  * Left out: the app's own bookkeeping, which has account ids and the person's
- * connected services in it, and the second copy it keeps of every screenshot.
+ * connected services in it, the second copy it keeps of every screenshot, and the
+ * encrypted form of the AI's thinking, because nobody can check what is in it.
  *
  * Replaced: e-mail addresses, the names of the person and their computer account,
- * this computer's network address, and anything that looks like a key. A script can't
- * know what else is personal, so tell it: `npm run ai:export -- --remove "some words"`.
+ * ids in the project's path, this computer's network address, and anything that looks
+ * like a key. A script can't know what else is personal, so tell it:
+ * `npm run ai:export -- --remove "some words"`.
  */
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -28,6 +30,9 @@ const { values: options } = parseArgs({
 const OUT = "ai/sessions";
 
 const literally = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+/** Finds a name even if it was cut off, as in a search for half of it. */
+const beginningOf = (name) => new RegExp(`${literally(name.slice(0, 6)).source}\\p{L}*`, "giu");
+
 function ownName() {
   try {
     return execFileSync("git", ["config", "user.name"], { encoding: "utf8" }).trim();
@@ -38,15 +43,22 @@ function ownName() {
 const fullName = ownName();
 const ownAddresses = Object.values(networkInterfaces()).flat().filter((address) => !address.internal).map(({ address }) => address);
 
-// The full name first, then each part of it, because people and paths use them separately.
-const names = [fullName, ...fullName.split(/\s+/), ...options.remove].filter((name) => name.length > 2);
+// The Claude app keeps a session that has no folder of its own under two long ids. Tools
+// wrap and shorten paths, so the pieces of an id have to go as well.
+const pathIds = `${process.cwd()} ${options.from}`.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? [];
+const idPieces = pathIds.flatMap((id) => [id, id.slice(0, 8), id.slice(9, 18), id.slice(24)]);
 
-const EMAIL = /[\w.+-]+@(?!(?:[\w-]+\.)*example\.\w+|anthropic\.com)(?:[\w-]+\.)+[a-z]{2,}/gi;
-const REPLACEMENTS = [
-  [EMAIL, "[e-mail removed]"],
-  ...names.map((name) => [literally(name), "[removed]"]),
+const PERSONAL = [
+  [/[\w.+-]+@(?!(?:[\w-]+\.)*example\.\w+|anthropic\.com)(?:[\w-]+\.)+[a-z]{2,}/gi, "[e-mail removed]"],
+  ...[fullName, ...options.remove].filter(Boolean).map((text) => [literally(text), "[removed]"]),
+  // People and paths use the parts of a name separately.
+  ...fullName.split(/\s+/).filter((part) => part.length > 2).map((part) => [beginningOf(part), "[removed]"]),
   [literally(userInfo().username), "me"],
+  ...idPieces.map((piece) => [literally(piece), "[id removed]"]),
   ...ownAddresses.map((address) => [literally(address), "[local address]"]),
+];
+const REPLACEMENTS = [
+  ...PERSONAL,
   // Each connected service has an id that belongs to the account.
   [/mcp__[0-9a-f]{8}-[0-9a-f-]{27}__/g, "mcp__service__"],
   [/\b(?:gh[pousr]_|github_pat_|sk-|[sr]k_live_|xox[abprs]-|AKIA|AIza)[\w-]{12,}/g, "[key removed]"],
@@ -68,6 +80,7 @@ function cleanAll(value) {
     pictures.add(value.data);
     return value;
   }
+  if (value.type === "thinking") return { ...value, thinking: clean(value.thinking), signature: "[encrypted, left out]" };
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cleanAll(inner)]));
 }
 
@@ -119,7 +132,7 @@ for (const file of files) {
   const short = readable(records);
 
   const withoutImages = raw.replace(/"data":"[A-Za-z0-9+/=]{200,}"/g, "") + short;
-  const missed = [EMAIL, ...[...names, userInfo().username].map(literally)].flatMap((pattern) => withoutImages.match(pattern) ?? []);
+  const missed = PERSONAL.flatMap(([pattern]) => withoutImages.match(pattern) ?? []);
   if (missed.length > 0) throw new Error(`${file} still has ${missed.length} personal details in it. Nothing more was written.`);
 
   await writeFile(join(OUT, `${name}.jsonl`), raw);
