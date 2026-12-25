@@ -69,7 +69,7 @@ export async function listEvents(filter: EventFilter, page: { size: number; offs
     ) event
     LEFT JOIN LATERAL (
       SELECT min(current_delivery.severity) AS severity,
-             sum(greatest(current_delivery.attempt_count - 1, 0)) AS retries,
+             sum(current_delivery.retries) AS retries,
              json_agg(json_build_object('id', current_delivery.id, 'name', destination.name, 'state', current_delivery.state)
                       ORDER BY destination.name) AS deliveries
       FROM current_delivery JOIN destination ON destination.id = current_delivery.destination_id

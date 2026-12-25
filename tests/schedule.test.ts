@@ -47,6 +47,23 @@ beforeAll(async () => {
 beforeEach(() => database.query(filledIn));
 afterAll(() => database.end());
 
+test("someone else in the database finds nothing, even with permission to read everything", async () => {
+  await addDestination("http://127.0.0.1:9");
+  await sendEvent();
+  const { rows: relations } = await database.query<{ name: string }>(`
+    SELECT oid::regclass::text AS name FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'v')`);
+  expect(relations.map(({ name }) => name)).toEqual(expect.arrayContaining(["event", "delivery", "current_delivery"]));
+
+  const readable: string[] = [];
+  await database.query("BEGIN; CREATE ROLE visitor; GRANT SELECT ON ALL TABLES IN SCHEMA public TO visitor; SET LOCAL ROLE visitor");
+  try {
+    for (const { name } of relations) if ((await database.query(`SELECT FROM ${name}`)).rowCount) readable.push(name);
+  } finally {
+    await database.query("ROLLBACK");
+  }
+  expect(readable).toEqual([]);
+});
+
 test("the setup script doesn't run with its example values", async () => {
   await expect(database.query(script)).rejects.toThrow("Fill in relay_url and relay_secret");
 });

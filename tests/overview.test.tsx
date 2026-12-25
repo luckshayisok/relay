@@ -4,12 +4,16 @@ import { describe, expect, test } from "vitest";
 import { Outage } from "@/app/(app)/needs-you/outage";
 import NeedsYou from "@/app/(app)/needs-you/page";
 import { Verdict } from "@/app/(app)/verdict";
+import { type EventState, STATE_LABEL } from "@/lib/states";
 import { db } from "@/server/db";
 import { openOutages, pulse, settledOutages, singleFailures } from "@/server/queries/attention";
 import { listDestinations } from "@/server/queries/destinations";
+import { getEvent, listEvents } from "@/server/queries/events";
 import { getRegister, stalledSince } from "@/server/queries/overview";
-import { replay, setAside } from "@/server/replay";
-import { addDestination, deliverDue, deliverUntilSettled, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
+import { replay, sendToDestination, setAside } from "@/server/replay";
+import { JourneyRecord } from "@/ui/journey";
+import { Mark } from "@/ui/state";
+import { addDestination, currentDelivery, deliverDue, deliverUntilSettled, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
 
 /** The words on the screen, without the markup. */
 const read = (element: ReactNode) =>
@@ -40,6 +44,37 @@ describe("when nothing needs doing", () => {
     status = 200;
     await deliverUntilSettled();
     expect(await overview()).toContain("3 events arrived in the last 24 hours. 1 needed more than one try, but it got there.");
+  });
+
+  test("an event that went to one more app, or was sent again, still got through first time", async () => {
+    const app = await startApp();
+    const { id: asked } = await addDestination(app.url);
+    const { id: added } = await addDestination(app.url, { subscriptions: [] });
+    const [id] = await sendEvents(1);
+    await deliverDue();
+    await sendToDestination([id], added, "test");
+    await replay([(await currentDelivery(id, asked)).id], "single", "test");
+    await deliverDue();
+    expect(app.received).toHaveLength(3);
+    expect(await overview()).toContain("1 event arrived in the last 24 hours. It got through first time.");
+    expect(await listEvents({}, { size: 1 })).toMatchObject([{ state: "delivered", retries: 0 }]);
+  });
+
+  test("a replay counts as a retry if what it replaced had failed", async () => {
+    let status = 503;
+    const app = await startApp(() => ({ status }));
+    const { id: destinationId } = await addDestination(app.url, { maxAttempts: 2 });
+    const [id] = await sendEvents(1);
+    await deliverUntilSettled();
+    expect(await listEvents({}, { size: 1 })).toMatchObject([{ state: "needs_you", retries: 1 }]);
+
+    status = 200;
+    // The second time it had already arrived, so that one adds nothing.
+    for (let i = 0; i < 2; i++) {
+      await replay([(await currentDelivery(id, destinationId)).id], "single", "test");
+      await deliverDue();
+      expect(await listEvents({}, { size: 1 })).toMatchObject([{ state: "recovered", retries: 2 }]);
+    }
   });
 
   test("doesn't call an event delivered when no app was set to receive it", async () => {
@@ -216,6 +251,51 @@ describe("while an app is down", () => {
     await deliverDue();
     expect(await openOutages()).toEqual([]);
     expect(await settledOutages(5)).toMatchObject([{ events: { total: 3, arrived: 3, needsYou: 0, waiting: 0 } }]);
+  });
+});
+
+describe("the history of an event at one app", () => {
+  const STATES = Object.keys(STATE_LABEL) as EventState[];
+
+  /** The words, and the mark in front of each try. */
+  async function history(eventId: string, destinationId: string) {
+    const { journeys, receivedAt } = (await getEvent(eventId))!;
+    const record = <JourneyRecord journey={journeys.find(({ destination }) => destination.id === destinationId)!} arrivedAt={receivedAt} />;
+    const [, ...tries] = renderToStaticMarkup(record).split("<summary");
+    const marks = tries.map((row) => STATES.find((state) => row.includes(renderToStaticMarkup(<Mark state={state} />))));
+    return { words: read(record), marks };
+  }
+
+  test("is only a recovery if something had failed", async () => {
+    let status = 503;
+    const app = await startApp(() => ({ status }));
+    const { id: destinationId } = await addDestination(app.url, { maxAttempts: 2 });
+    const [id] = await sendEvents(1);
+    await deliverUntilSettled();
+    status = 200;
+    await replay([(await currentDelivery(id, destinationId)).id], "single", "test");
+    await deliverDue();
+    const { words, marks } = await history(id, destinationId);
+    expect(words).toMatch(/Recovered.*Sent when it arrived.*Replayed/);
+    expect(marks).toEqual(["retrying", "needs_you", "recovered"]);
+  });
+
+  test("says that someone sent it there, if it wasn't meant for that app", async () => {
+    const app = await startApp();
+    await addDestination(app.url);
+    const { id: added } = await addDestination(app.url, { subscriptions: [] });
+    const [id] = await sendEvents(1);
+    await sendToDestination([id], added, "test");
+    await deliverDue();
+    const { words, marks } = await history(id, added);
+    expect(words).toMatch(/Delivered.*Sent by hand/);
+    expect(marks).toEqual(["delivered"]);
+
+    await replay([(await currentDelivery(id, added)).id], "single", "test");
+    await deliverDue();
+    const again = await history(id, added);
+    expect(again.words).toMatch(/Delivered.*Sent by hand.*Replayed/);
+    expect(again.marks).toEqual(["delivered", "delivered"]);
   });
 });
 

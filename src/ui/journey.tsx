@@ -17,6 +17,7 @@ type Attempt = Delivery["attempts"][number];
 /** What happened between one event and one app: where it stands, what to do, and every try. */
 export function JourneyRecord({ journey, arrivedAt }: { journey: Journey; arrivedAt: Date }) {
   const { destination, current, state, deliveries } = journey;
+  const everyTry = deliveries.flatMap(({ attempts }) => attempts);
   return (
     <article aria-label={destination.name} className="px-4 py-5 sm:px-5">
       <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -29,20 +30,21 @@ export function JourneyRecord({ journey, arrivedAt }: { journey: Journey; arrive
       </header>
       <Standing journey={journey} arrivedAt={arrivedAt} />
       <ol className="mt-5 space-y-5">
-        {deliveries.map((delivery) => (
+        {deliveries.map((delivery, i) => (
           <li key={delivery.id}>
-            {deliveries.length > 1 && (
+            {(deliveries.length > 1 || delivery.replayId) && (
               <h4 className="mb-2 text-sm text-soft">
                 {delivery.replayId ? (
                   <>
-                    Replayed <Time at={delivery.createdAt} as="phrase" />
+                    {/* The first one can't repeat anything: the event wasn't meant for this app until then. */}
+                    {i === 0 ? "Sent by hand" : "Replayed"} <Time at={delivery.createdAt} as="phrase" />
                   </>
                 ) : (
                   "Sent when it arrived"
                 )}
               </h4>
             )}
-            <Tries delivery={delivery} app={destination.name} endState={delivery === current ? state : null} />
+            <Tries delivery={delivery} everyTry={everyTry} app={destination.name} endState={delivery === current ? state : null} />
           </li>
         ))}
       </ol>
@@ -133,12 +135,21 @@ const Situation = ({ children, actions }: { children: ReactNode; actions?: React
 /** With more tries than this, the ones in the middle are folded away. */
 const MOST_SHOWN = 7;
 
-function Tries({ delivery, app, endState }: { delivery: Delivery; app: string; endState: EventState | null }) {
+type TriesProps = {
+  delivery: Delivery;
+  /** Also the ones from the deliveries before and after this one. */
+  everyTry: Attempt[];
+  app: string;
+  endState: EventState | null;
+};
+
+function Tries({ delivery, everyTry, app, endState }: TriesProps) {
   const { attempts } = delivery;
   const folded = attempts.length > MOST_SHOWN ? attempts.slice(1, -4) : [];
   const row = (attempt: Attempt) => {
     const i = attempts.indexOf(attempt);
-    return <Try key={attempt.id} attempt={attempt} before={attempts[i - 1]} app={app} mark={markFor(attempt, delivery, attempts)} />;
+    const earlier = everyTry.slice(0, everyTry.indexOf(attempt));
+    return <Try key={attempt.id} attempt={attempt} before={attempts[i - 1]} app={app} mark={markFor(attempt, delivery, earlier)} />;
   };
   const labels = new Set(folded.map(resultLabel));
 
@@ -170,11 +181,11 @@ function Tries({ delivery, app, endState }: { delivery: Delivery; app: string; e
   );
 }
 
-/** A try is red only if it was the one that made Relay stop. */
-function markFor(attempt: Attempt, delivery: Delivery, attempts: Attempt[]): EventState {
+/** A try is red only if it was the one that made Relay stop, and green only if one before it had failed. */
+function markFor(attempt: Attempt, { stopReason, attempts }: Delivery, earlier: Attempt[]): EventState {
   if (attempt.outcome === null) return "sending";
-  if (attempt.outcome === "delivered") return attempts.length > 1 || delivery.replayId ? "recovered" : "delivered";
-  return delivery.stopReason && attempt === attempts.at(-1) ? "needs_you" : "retrying";
+  if (attempt.outcome === "delivered") return earlier.some(({ outcome }) => outcome !== "delivered") ? "recovered" : "delivered";
+  return stopReason && attempt === attempts.at(-1) ? "needs_you" : "retrying";
 }
 
 const Wait = ({ seconds }: { seconds: number | null }) => (
