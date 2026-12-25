@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { eventsHref, readPage, readParams, toFilter } from "@/app/(app)/events/filter";
+import { Batch, type BatchResult } from "@/app/(app)/sandbox/batch";
 import { describeSubscriptions } from "@/lib/describe-subscriptions";
 import { duration, percent } from "@/lib/format";
 import { layOutJson } from "@/lib/json";
@@ -33,6 +36,24 @@ describe("showing a payload", () => {
       const { body } = makeSample(source, source === "stripe" ? "charge.refunded" : source === "shopify" ? "orders/paid" : "push");
       expect(asText(JSON.stringify(body)).join("\n")).toBe(JSON.stringify(body, null, 2));
     }
+  });
+});
+
+describe("what the sandbox says about a batch", () => {
+  const read = (sent: BatchResult["sent"]) => renderToStaticMarkup(createElement(Batch, { result: { size: sent.length, sent, tookMs: 900 }, onGone() {} }));
+
+  test("doesn't say how many are recorded before it has looked", () => {
+    const html = read([{ ok: true, id: "evt_1", duplicate: false, ms: 80 }]);
+    expect(html).toContain("Relay accepted 1 of 1");
+    expect(html).toContain("Checking that all of them are recorded.");
+    expect(html).not.toMatch(/are recorded so far|All of them are recorded/);
+  });
+
+  test("doesn't call refused ones recorded", () => {
+    const html = read([{ ok: false, error: "Relay can’t save events right now.", ms: 80 }]);
+    expect(html).toContain("Relay accepted 0 of 1");
+    expect(html).toContain("1 was refused: Relay can’t save events right now.");
+    expect(html).not.toContain("recorded");
   });
 });
 

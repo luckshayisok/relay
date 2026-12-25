@@ -13,12 +13,14 @@ export type BatchResult = { size: number; sent: Sent[]; /** Null while still sen
 
 const UNFINISHED: EventState[] = ["sending", "retrying"];
 
-/** Accounts for every event in a batch: sent, accepted, recorded, and where each one is now. */
-export function Batch({ result: { size, sent, tookMs } }: { result: BatchResult }) {
+/**
+ * Accounts for every event in a batch: sent, accepted, recorded, and where each one is
+ * now. `onGone` is called when someone, perhaps in another tab, starts the demo over.
+ */
+export function Batch({ result: { size, sent, tookMs }, onGone }: { result: BatchResult; onGone: () => void }) {
   const accepted = sent.filter((each) => each.ok);
   const refused = sent.filter((each) => !each.ok);
-  const { states, apps } = useProgress(accepted.map(({ id }) => id));
-  const recorded = Object.keys(states).length;
+  const { states, apps, lookedUp } = useProgress(accepted.map(({ id }) => id), onGone);
 
   return (
     <Sheet>
@@ -30,8 +32,8 @@ export function Batch({ result: { size, sent, tookMs } }: { result: BatchResult 
         </p>
         {tookMs !== null && (
           <p className="text-sm text-soft">
-            {recorded === accepted.length ? "All of them are recorded." : `${number(recorded)} are recorded so far.`} The slowest answer
-            took {millis(Math.max(0, ...sent.map(({ ms }) => ms)))}.
+            {accepted.length > 0 && onRecord(accepted.length, lookedUp, Object.keys(states).length)} The slowest answer took{" "}
+            {millis(Math.max(0, ...sent.map(({ ms }) => ms)))}.
           </p>
         )}
         {refused.length > 0 && (
@@ -81,16 +83,26 @@ export function Batch({ result: { size, sent, tookMs } }: { result: BatchResult 
   );
 }
 
+/** Goes by what is in the database. That Relay said yes to an event proves nothing here. */
+function onRecord(accepted: number, lookedUp: number, found: number): string {
+  if (lookedUp < accepted) return "Checking that all of them are recorded.";
+  return found === accepted ? "All of them are recorded." : `Only ${number(found)} of them are recorded.`;
+}
+
 /** Asks where the events are, often until all of them have settled. */
-function useProgress(ids: string[]): Progress {
-  const [progress, setProgress] = useState<Progress>({ states: {}, apps: [] });
+function useProgress(ids: string[], onGone: () => void) {
+  const [progress, setProgress] = useState<Progress & { lookedUp: number }>({ states: {}, apps: [], lookedUp: 0 });
   const started = ids.length > 0;
   const settled = started && ids.every((id) => progress.states[id] && !UNFINISHED.includes(progress.states[id]));
 
   const ask = useEffectEvent(async (signal: AbortSignal) => {
     try {
       const response = await fetch("/api/progress", { method: "POST", body: JSON.stringify(ids), signal });
-      if (response.ok) setProgress(await response.json());
+      if (!response.ok) return;
+      const now: Progress = await response.json();
+      // Events this new only disappear when the demo is started over.
+      if (Object.keys(now.states).length < Object.keys(progress.states).length) onGone();
+      else setProgress({ ...now, lookedUp: ids.length });
     } catch {
       // Leaving the page, or a hiccup. The next look will tell.
     }

@@ -176,7 +176,7 @@ export function Sender({ firstSample, signedSources, listeners, behaviours, watc
       <section ref={result} aria-labelledby="step-watch" className="scroll-mt-4 max-lg:min-h-dvh lg:sticky lg:top-6">
         <StepHeading id="step-watch" number={3}>Watch what happens</StepHeading>
         {batch ? (
-          <Batch result={batch} />
+          <Batch result={batch} onGone={() => setBatch(null)} />
         ) : (
           watching || <p className="border-t border-rule py-6 text-soft">Send an event and every step it takes shows up here as it happens.</p>
         )}

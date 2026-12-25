@@ -33,6 +33,8 @@ export default async function Sandbox({ searchParams }: PageProps<"/sandbox">) {
       </p>
 
       <Sender
+        // Starting the demo over makes new apps. Everything on this page then starts over as well.
+        key={apps[0]?.id}
         firstSample={makeSample("stripe", "payment_intent.succeeded")}
         signedSources={signed}
         listeners={[...apps, ...realApps].map(({ name, subscriptions }) => ({ name, subscriptions }))}
