@@ -1,0 +1,6 @@
+# Vercel's command-line tool uploads everything that isn't listed here, even what .gitignore lists.
+.data
+.env*
+ai/sessions
+src/generated
+*.tsbuildinfo
