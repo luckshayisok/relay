@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import { Outage } from "@/app/(app)/needs-you/outage";
 import NeedsYou from "@/app/(app)/needs-you/page";
 import { Verdict } from "@/app/(app)/verdict";
+import { RETRY_PRESETS } from "@/lib/retry";
 import { type EventState, STATE_LABEL } from "@/lib/states";
 import { db } from "@/server/db";
 import { openOutages, pulse, settledOutages, singleFailures } from "@/server/queries/attention";
@@ -327,6 +328,26 @@ describe("while an app is down", () => {
     const [newest, oldest] = await settledOutages(5);
     expect(newest.customers).toEqual(["dev@example.com"]);
     expect(oldest.customers).toHaveLength(3);
+  });
+
+  test("a longer schedule isn't suggested to an app that already has it", async () => {
+    const app = await startApp(() => ({ status: 503 }));
+    await addDestination(app.url, { name: "Store API", ...RETRY_PRESETS.quick, maxAttempts: 1 });
+    await sendEvents(3);
+    await deliverDue();
+    await letTimePass("20 minutes");
+    const [before] = await openOutages();
+    expect(read(<Outage outage={before} />)).toContain("Use the standard schedule");
+
+    await db.destination.updateMany({ data: RETRY_PRESETS.standard });
+    const [after] = await openOutages();
+    expect(after.events.needsYou).toBe(3);
+    expect(read(<Outage outage={after} />)).not.toContain("Give it longer next time");
+
+    // Even that one runs out at some point.
+    await letTimePass("1 day");
+    const [longer] = await openOutages();
+    expect(longer.suggestedPreset).toBe("patient");
   });
 });
 

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { Prisma } from "@/generated/prisma/client";
 import { explain, type Explanation, type Outcome, resultLabel } from "@/lib/explain";
-import { earliestGiveUp, presetThatCovers, type PresetName, type RetryPolicy } from "@/lib/retry";
+import { earliestGiveUp, guaranteedCoverageSec, presetThatCovers, type PresetName, type RetryPolicy } from "@/lib/retry";
 import { type EventState, stateFromSeverity } from "@/lib/states";
 import { db } from "../db";
 import { ON_AND_OFF, UNFINISHED } from "../incidents";
@@ -110,8 +110,10 @@ async function describeOutage(id: string): Promise<OutageReport> {
     earliestGiveUp(delivery.nextAttemptAt!, delivery.attemptCount, destination).getTime(),
   );
   const lastedSec = ((recoveredAt ?? new Date()).getTime() - startedAt.getTime()) / 1000;
-  // Patience doesn't help with an event the app turned down.
-  const suggestedPreset = counts.needs_you > 0 && counts.rejected === 0 ? presetThatCovers(lastedSec) : null;
+  // Patience is all it takes if the outage has outlasted the app's schedule. It doesn't
+  // help with an event the app turned down.
+  const tooShort = guaranteedCoverageSec(destination) < lastedSec;
+  const suggestedPreset = tooShort && counts.needs_you > 0 && counts.rejected === 0 ? presetThatCovers(lastedSec) : null;
 
   return {
     id,
