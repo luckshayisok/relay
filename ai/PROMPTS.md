@@ -1,6 +1,6 @@
 # How AI was used
 
-Relay was built in one Claude Code session (desktop app, Claude Opus 5.6) on 23 and 24 December 2026. [sessions/](sessions/) holds it twice: the raw file, and a short version that is quicker to read. The AI also wrote the first draft of every document here, including this one.
+Relay was built in one Claude Code session (desktop app, Claude Opus 5.6) from 23 to 25 December 2026. [sessions/](sessions/) holds it twice: the raw file, and a short version that is quicker to read. The AI also wrote the first draft of every document here, including this one.
 
 ## The prompt that shaped it most
 
@@ -8,7 +8,7 @@ The first one: the assignment, the wanted stack, and a list of what "done" means
 
 > Do not assume that serverless functions can safely act as a continuous background worker.
 
-This made the AI look up what the free hosts allow before it wrote any code. None of the ones it looked at keeps a worker running, which is why the database wakes the worker here.
+This made the AI look up what the free hosts allow before it wrote any code. None of the ones it looked at keeps a worker running all month, which is why the database wakes the worker here.
 
 > Do not claim test success unless the tests have actually run.
 
@@ -33,14 +33,24 @@ This ruled out the usual dashboard of equal cards and charts. The first screen b
 | Two of the sabotages described below counted as caught for the wrong reason. One edit had simply broken the file | Reading why each run had failed, not only that it had | Both were done again |
 | `npm run dev` would have replaced the events in someone's own database with demo data, as long as no app had been added to it | Reading the script once more before describing it in the README | It only touches a database it made itself |
 | A service called "constructor" was told to try again forever | Sending odd names and odd bodies on purpose | Names are looked up safely, with a test |
+| It had written that no free host keeps a worker running. Vercel had just begun to offer that, as a beta | Reading Vercel's pages again before going online | The sentence. The design stayed, because the free quota lasts 9 to 17 days a month |
+| Its first upload to Vercel contained the local test database, 2,826 files instead of 138. Vercel's tool doesn't follow `.gitignore` | Trying the upload before any real password existed, and counting the files | A `.vercelignore`. That database only held made-up data |
+| It had only tried the filters on a computer that answers at once. Online, a menu jumped back to its old value for a quarter of a second, and of two quick choices the first was lost | Using the live site over a real network | The menus show a choice right away and keep it until the list is there |
+| "Store API hasn't accepted anything since 22:54", while the marks below it showed more than 90 accepted events in between. An app that failed again within ten minutes was always called the same outage, even if everything had arrived in the meantime | Breaking the same app twice on the live site | An outage that has been dealt with stays over, and the next one gets its own alert. An app that keeps going up and down is now described that way |
+| "99 are recorded so far", said the sandbox after Relay had accepted 100 events. None was missing, it just hadn't looked them all up yet. Had Relay refused every one, it would have said "All of them are recorded" | Sending 100 events on the live site and watching the sentence change | It says that it is checking until it has looked up every event. Then it goes by the database |
+| An event that had arrived at once was called "recovered" and counted under "needed more than one try", just because someone also sent it to another app | Sending one event to one more app on the live site and then reading its page | One definition of a retry for every screen: a try that was made because an earlier one had failed |
+| Typing a date into the filter broke the screen halfway through the year, because 20 counts as the year 20. The test had passed, with all digits typed at once | Reading the server's log after the test, although every screen had looked right | A date counts once its year makes sense |
+| "Clear the filters" showed every event but left the old text in the search box, and the next choice from a menu searched for it again | Asking the same question of the field next to the broken one | The box shows what the list goes by, except for what is being typed at that moment |
+| "Relay accepted 100 of 100. Only 0 of them are recorded", said the sandbox after "Start the demo over". It was still asking about events that had just been removed | Reading the code for more of that kind, then doing what the README suggests in that order | The sandbox starts over together with the demo, also when somebody else presses the button |
 
 ## How its work was checked
 
 - The tests use a real Postgres and real HTTP. One kills the worker in the middle of a request.
-- 27 safeguards were broken on purpose, one at a time, such as the transaction around an event or the limit per app. A test failed for every one of them.
+- 38 safeguards were broken on purpose, one at a time, such as the transaction around an event or the limit per app. A test failed for every one of them.
 - `npm run load` sends 100 events at once to a production build with one app broken, and kills the worker halfway.
 - The pages were opened at laptop and phone size, in light and dark, and the main steps were done with only the keyboard.
 - A fresh copy was installed and started with the two commands from the README.
+- The live site was tested as well: 100 events at once, every address without the password, retries that only the real Supabase timer could have started, and a worker killed while it was delivering from the live database. Then the AI used every screen and button there in a real browser. The last seven rows of the table come from that, or from looking for more of the same.
 
 ## Rules, skills and agents
 

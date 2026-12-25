@@ -15,7 +15,7 @@ Stripe, Shopify and GitHub tell your server what happened by sending it a reques
 
 ## Try it
 
-The demo opens on the day of an outage.
+**[relay-kappa-ashy.vercel.app](https://relay-kappa-ashy.vercel.app)** runs the demo. The password came with the link to this page. The demo opens on the day of an outage.
 
 1. Read the headline on **Overview** and press **Replay 34 events to Store API**. The red marks turn green.
 2. Open **Sandbox**, set Store API to **Fail** and press **Send event**. Warehouse gets it, Store API doesn't, and you see every try.
@@ -26,7 +26,7 @@ The demo opens on the day of an outage.
 The apps in the sandbox are part of Relay, so you need no server of your own. Events still go to them over HTTP, through the same queue and the same worker as any other. To send one from outside:
 
 ```bash
-curl https://YOUR-RELAY/ingest/stripe -H "content-type: application/json" -d '{"id":"evt_made_up_1","type":"payment_intent.succeeded"}'
+curl https://relay-kappa-ashy.vercel.app/ingest/stripe -H "content-type: application/json" -d '{"id":"evt_made_up_1","type":"payment_intent.succeeded"}'
 ```
 
 ## Run it on your computer
@@ -53,8 +53,8 @@ To use a Postgres of your own, set `DATABASE_URL` in `.env` and run `npm run db:
 
 The web pages and the intake run on Vercel. A Supabase Postgres is the store, the queue and the alarm clock.
 
-1. **Supabase.** Create a project, with a database password of letters and digits only. Press **Connect** and copy two addresses, the transaction pooler and the session pooler. Put the password into both.
-2. **Vercel.** Import this repository, add these variables for Production, and deploy. The build creates the tables. Then choose the region closest to the database under Settings > Functions, and deploy once more.
+1. **Supabase.** Create a project, with a database password of letters and digits only. Press **Connect**, choose **Direct**, and copy two addresses, the transaction pooler and the session pooler. Put the password into both.
+2. **Vercel.** Import this repository, add these variables for Production, and deploy. The build creates the tables. Then choose the region closest to the database under Settings > Functions, and deploy once more. The free plan only builds commits by the owner of the Vercel account, so your GitHub login has to be connected under Account Settings > Authentication.
 
    | Name | Value |
    | --- | --- |
@@ -67,7 +67,7 @@ The web pages and the intake run on Vercel. A Supabase Postgres is the store, th
 3. **Supabase again.** Open the SQL editor, paste [scripts/schedule.sql](scripts/schedule.sql), fill in the two values at the top and run it. From then on the database wakes Relay whenever a retry is due.
 4. **Check it** with `npm run load -- https://your-relay.vercel.app`. In the demo, press **Start the demo over** in the sandbox once to fill it.
 
-On a host that keeps processes running, you don't need step 3. Set `DATABASE_URL`, `APP_URL` and `RELAY_PASSWORD`, run `npm run build` and `npm run db:migrate`, and then keep `npm start` and `npm run worker` running next to each other. There can be as many workers as you like.
+On a host that keeps processes running, you don't need step 3. Set `DATABASE_URL`, `APP_URL` and `RELAY_PASSWORD`, run `npm run build` and `npm run db:migrate`, and then keep `npm start` and `npm run worker` running next to each other. There can be as many workers as you like, but keep them near the database. Finding work takes nine round trips, so a worker 160 ms away sent retries up to 3.3 seconds late.
 
 [.env.example](.env.example) explains every setting. The ones to know before real use are `STRIPE_WEBHOOK_SECRET`, `SHOPIFY_WEBHOOK_SECRET` and `GITHUB_WEBHOOK_SECRET`. Until they are set, Relay takes anything sent to those addresses.
 
@@ -78,11 +78,12 @@ On a host that keeps processes running, you don't need step 3. Set `DATABASE_URL
 - **A body over 1 MB is refused.** GitHub can send more than that for a very large push.
 - **There is one password for everyone**, and nothing limits how often someone can guess it.
 - **Nothing limits how much a stranger can send** to an address whose signature check is off.
-- **On Vercel, a retry can be some seconds late.** The database looks every five seconds, and the function has to start.
+- **On Vercel, a retry can be some seconds late.** The database looks every five seconds, and the function has to start. The ones measured on the live site were up to 4.6 seconds late. If the database last called Relay about 75 to 110 seconds earlier, its next call fails, most likely because it reuses a connection that Vercel has closed by then. It calls again five seconds later, so those retries were up to 9 seconds late.
+- **Relay's own errors are only in Vercel's log**, and the free plan keeps that for an hour.
 - **Free Supabase projects are [paused after a week without activity](https://supabase.com/pricing).** Vercel's schedule reaches the database every 15 minutes, which should count as activity. That schedule is a beta feature.
 - **The database's certificate isn't checked**, because Supabase signs its own. The connection is encrypted.
 - **The overview draws the last 600 events** of a period. The counts beside it always cover all of them.
-- **The test of `schedule.sql` uses stand-ins** for pg_cron, pg_net and Supabase's vault, because the Postgres that comes with the tests doesn't have them.
+- **The test of `schedule.sql` uses stand-ins** for pg_cron, pg_net and Supabase's vault, because the Postgres that comes with the tests doesn't have them. The real ones were checked on the live site, last on 25 December 2026.
 - **When developing:** after adding a folder under `src/app`, save a change to `src/app/globals.css` once. Otherwise the styles used in it are missing until the next start.
 
 ## Assumptions
