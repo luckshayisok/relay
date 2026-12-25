@@ -13,7 +13,7 @@ import { getRegister, stalledSince } from "@/server/queries/overview";
 import { replay, sendToDestination, setAside } from "@/server/replay";
 import { JourneyRecord } from "@/ui/journey";
 import { Mark } from "@/ui/state";
-import { addDestination, currentDelivery, deliverDue, deliverUntilSettled, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
+import { addDestination, currentDelivery, deliverDue, deliverUntilSettled, letTimePass, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
 
 /** The words on the screen, without the markup. */
 const read = (element: ReactNode) =>
@@ -184,8 +184,7 @@ describe("while an app is down", () => {
     await sendEvent();
     await deliverDue();
     // Long enough ago that failing again is a new outage and not the same one.
-    await db.$executeRaw`UPDATE incident SET started_at = started_at - interval '1 hour', recovered_at = recovered_at - interval '1 hour'`;
-    await db.$executeRaw`UPDATE attempt SET started_at = started_at - interval '1 hour', completed_at = completed_at - interval '1 hour'`;
+    await letTimePass("1 hour");
     await db.destination.updateMany({ data: { maxAttempts: 5 } });
     expect(await overview()).toContain("Replay 3 events to Store API");
 
@@ -198,6 +197,23 @@ describe("while an app is down", () => {
     expect(text).not.toContain("Replay");
     const [earlier] = await openOutages();
     expect(read(<Outage outage={earlier} />)).toMatch(/Get Store API working ?It came back at .+, but it hasn’t accepted anything since .+\. ?See what’s wrong now/);
+  });
+
+  test("an outage isn't listed any more once its events were caught in a later one", async () => {
+    let accept = 0;
+    const app = await startApp(() => ({ status: accept-- > 0 ? 200 : 503 }));
+    await addDestination(app.url);
+    await sendEvents(3);
+    await deliverDue();
+    accept = 1;
+    await sendEvent();
+    await deliverDue();
+    await letTimePass("1 hour");
+    await skipWaits();
+    await deliverDue();
+    expect(await db.incident.count()).toBe(2);
+    expect(await settledOutages(5)).toEqual([]);
+    expect(await openOutages()).toMatchObject([{ recoveredAt: null, events: { total: 3 } }]);
   });
 
   test("names every app that is down, not just the first", async () => {
@@ -251,6 +267,23 @@ describe("while an app is down", () => {
     await deliverDue();
     expect(await openOutages()).toEqual([]);
     expect(await settledOutages(5)).toMatchObject([{ events: { total: 3, arrived: 3, needsYou: 0, waiting: 0 } }]);
+  });
+
+  test("outages that are over are listed newest first, not by how many people they affected", async () => {
+    let status = 503;
+    const app = await startApp(() => ({ status }));
+    await addDestination(app.url);
+    for (const customers of [["ana", "ben", "cho"], ["dev", "dev", "dev"]]) {
+      status = 503;
+      for (const name of customers) await sendEvent({ data: { object: { receipt_email: `${name}@example.com` } } });
+      await deliverDue();
+      status = 200;
+      await deliverUntilSettled();
+      await letTimePass("1 hour");
+    }
+    const [newest, oldest] = await settledOutages(5);
+    expect(newest.customers).toEqual(["dev@example.com"]);
+    expect(oldest.customers).toHaveLength(3);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { db } from "@/server/db";
-import { tryNow } from "@/server/replay";
-import { addDestination, deliverDue, deliverUntilSettled, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
+import { replay, tryNow } from "@/server/replay";
+import { addDestination, deliverDue, deliverUntilSettled, letTimePass, sendEvent, sendEvents, skipWaits, startApp } from "./support/helpers";
 
 describe("spotting an outage", () => {
   test("two failing events are not one, three are", async () => {
@@ -22,7 +22,7 @@ describe("spotting an outage", () => {
     expect(incident.deliveries).toHaveLength(3);
   });
 
-  test("ends when the app accepts something, and a relapse is the same outage", async () => {
+  test("ends when the app accepts something, and once everything arrived it stays over", async () => {
     let status = 503;
     const app = await startApp(() => ({ status }));
     await addDestination(app.url, { maxAttempts: 10 });
@@ -31,16 +31,19 @@ describe("spotting an outage", () => {
 
     status = 200;
     await deliverUntilSettled();
-    const [ended] = await db.incident.findMany();
+    const ended = await db.incident.findFirstOrThrow();
     expect(ended.recoveredAt).not.toBeNull();
 
     status = 503;
     await sendEvents(3);
     await deliverDue();
-    const incidents = await db.incident.findMany({ include: { deliveries: true } });
-    expect(incidents).toHaveLength(1);
-    expect(incidents[0].recoveredAt).toBeNull();
-    expect(incidents[0].deliveries).toHaveLength(8);
+    const [first, second] = await db.incident.findMany({ include: { deliveries: true }, orderBy: { startedAt: "asc" } });
+    expect(first).toMatchObject({ id: ended.id, recoveredAt: ended.recoveredAt });
+    expect(first.deliveries).toHaveLength(5);
+    // The screens say "since", so it can't start while the app was fine.
+    expect(second.startedAt.getTime()).toBeGreaterThan(ended.recoveredAt!.getTime());
+    expect(second.recoveredAt).toBeNull();
+    expect(second.deliveries).toHaveLength(3);
   });
 
   test("is limited to the app that is failing", async () => {
@@ -92,6 +95,29 @@ describe("when the app comes back", () => {
     // One got through, two followed and failed. The other seventeen never moved.
     expect(app.received).toHaveLength(23);
     expect(await db.delivery.count({ where: { status: "pending", attemptCount: 1 } })).toBe(17);
+
+    // They are still waiting, so when the app goes on failing this is still the same outage.
+    await sendEvent();
+    await deliverDue();
+    const [outage, ...others] = await db.incident.findMany({ include: { deliveries: true } });
+    expect(others).toEqual([]);
+    expect(outage.recoveredAt).toBeNull();
+    expect(outage.deliveries).toHaveLength(21);
+  });
+
+  test("an app that failed again after more than ten minutes is in a new outage", async () => {
+    let accept = 0;
+    const app = await startApp(() => ({ status: accept-- > 0 ? 200 : 503 }));
+    await addDestination(app.url, PATIENT);
+    await sendEvents(6);
+    await deliverDue();
+    accept = 1;
+    await tryOldest();
+    await letTimePass("11 minutes");
+
+    await sendEvents(3);
+    await deliverDue();
+    expect(await db.incident.count()).toBe(2);
   });
 
   test("an event the app can't handle goes early once and then keeps its own schedule", async () => {
@@ -138,6 +164,26 @@ describe("alerts", () => {
     expect(alerts.filter((alert) => alert.incident_id)).toHaveLength(1);
     expect(alerts.length).toBeLessThanOrEqual(3);
     expect(alerts[0].text).toContain("Store API");
+  });
+
+  test("an app that breaks again after everything was dealt with raises another one", async () => {
+    let status = 503;
+    const app = await startApp(() => ({ status }));
+    const phone = await startApp();
+    await addDestination(app.url, { maxAttempts: 2 });
+    await addDestination(phone.url, { subscriptions: ["relay:*"] });
+
+    for (const alertsSoFar of [1, 2]) {
+      status = 503;
+      await sendEvents(3);
+      await deliverUntilSettled();
+      expect(phone.received).toHaveLength(alertsSoFar);
+
+      status = 200;
+      const lost = await db.delivery.findMany({ where: { status: "failed", supersededAt: null } });
+      await replay(lost.map(({ id }) => id), "incident", "test");
+      await deliverUntilSettled();
+    }
   });
 
   test("a broken alert channel doesn't cause more alerts", async () => {

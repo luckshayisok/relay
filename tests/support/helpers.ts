@@ -91,6 +91,14 @@ export const deliverDue = () => drain({ budgetMs: 15_000 });
 export const skipWaits = () =>
   db.$executeRaw`UPDATE delivery SET next_attempt_at = now() WHERE status = 'pending'`;
 
+/** Moves everything known about the apps this far into the past. */
+export async function letTimePass(howLong: string) {
+  await db.$executeRaw`
+    UPDATE incident SET started_at = started_at - ${howLong}::interval, recovered_at = recovered_at - ${howLong}::interval`;
+  await db.$executeRaw`
+    UPDATE attempt SET started_at = started_at - ${howLong}::interval, completed_at = completed_at - ${howLong}::interval`;
+}
+
 export async function deliverUntilSettled() {
   while ((await db.delivery.count({ where: { status: { in: ["pending", "delivering"] } } })) > 0) {
     await skipWaits();

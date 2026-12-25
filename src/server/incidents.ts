@@ -1,3 +1,4 @@
+import { Prisma } from "@/generated/prisma/client";
 import { newId } from "@/lib/ids";
 import type { Db } from "./db";
 
@@ -8,24 +9,31 @@ import type { Db } from "./db";
  * minutes. From then on they are one problem with one cause, and the screens can
  * say "Store API is down, 42 events are waiting" instead of listing 42 errors.
  *
- * The outage ends the first time the app accepts something again. If it starts
- * failing again within ten minutes, it is the same outage.
+ * The outage ends the first time the app accepts something again. An app that goes up
+ * and down is still one problem, so if it starts failing again within ten minutes,
+ * while events from the outage are waiting or need someone, it is the same outage.
+ * Once they are all dealt with, the outage stays over. The next failure is news then,
+ * and gets an outage and an alert of its own.
  */
 export const OUTAGE_MIN_EVENTS = 3;
 const WINDOW = "5 minutes";
 const SAME_OUTAGE_WITHIN = "10 minutes";
 const FOLLOW_PER_SUCCESS = 2;
 
+/** SQL: some events of `incident` are still on their way or need someone. */
+export const UNFINISHED = Prisma.sql`EXISTS (
+  SELECT FROM current_delivery
+  WHERE incident_id = incident.id AND status IN ('failed', 'pending', 'delivering'))`;
+
 /**
  * Call after a failed try has been written. Returns the outage it belongs to.
  * The caller holds the destination's settle lock, so nothing here can race.
  */
 export async function noteFailure(tx: Db, destinationId: string, attemptId: string): Promise<string | null> {
-  const [last] = await tx.$queryRaw<{ id: string; ongoing: boolean; recovered_at: Date | null; recent: boolean }[]>`
+  const [last] = await tx.$queryRaw<{ id: string; ongoing: boolean; recovered_at: Date | null }[]>`
     SELECT incident.id, incident.recovered_at,
            -- A slow failure can land after the app is back. It still belongs to the outage it started in.
-           (incident.recovered_at IS NULL OR attempt.started_at < incident.recovered_at) AS ongoing,
-           incident.recovered_at > now() - ${SAME_OUTAGE_WITHIN}::interval AS recent
+           (incident.recovered_at IS NULL OR attempt.started_at < incident.recovered_at) AS ongoing
     FROM incident, attempt
     WHERE incident.destination_id = ${destinationId} AND attempt.id = ${attemptId}
     ORDER BY incident.started_at DESC
@@ -51,12 +59,17 @@ export async function noteFailure(tx: Db, destinationId: string, attemptId: stri
     GROUP BY attempt.delivery_id, delivery.event_id`;
   if (new Set(failing.map((row) => row.event_id)).size < OUTAGE_MIN_EVENTS) return null;
 
-  const id = last?.recent ? last.id : newId("inc");
-  const startedAt = new Date(Math.min(...failing.map((row) => row.started_at.getTime())));
-  await tx.$executeRaw`
-    INSERT INTO incident (id, destination_id, started_at, last_failure_at)
-    VALUES (${id}, ${destinationId}, ${startedAt}, now())
-    ON CONFLICT (id) DO UPDATE SET recovered_at = NULL, last_failure_at = now()`;
+  const [reopened] = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE incident SET recovered_at = NULL, last_failure_at = now()
+    WHERE id = ${last?.id ?? null} AND recovered_at > now() - ${SAME_OUTAGE_WITHIN}::interval AND ${UNFINISHED}
+    RETURNING id`;
+  const id = reopened?.id ?? newId("inc");
+  if (!reopened) {
+    const startedAt = new Date(Math.min(...failing.map((row) => row.started_at.getTime())));
+    await tx.$executeRaw`
+      INSERT INTO incident (id, destination_id, started_at, last_failure_at)
+      VALUES (${id}, ${destinationId}, ${startedAt}, now())`;
+  }
   await tx.$executeRaw`
     UPDATE delivery SET incident_id = ${id} WHERE id = ANY(${failing.map((row) => row.delivery_id)})`;
   return id;

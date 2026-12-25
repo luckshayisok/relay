@@ -1,8 +1,10 @@
 import { cache } from "react";
+import { Prisma } from "@/generated/prisma/client";
 import { explain, type Explanation, type Outcome, resultLabel } from "@/lib/explain";
 import { earliestGiveUp, presetThatCovers, type PresetName, type RetryPolicy } from "@/lib/retry";
 import { type EventState, stateFromSeverity } from "@/lib/states";
 import { db } from "../db";
+import { UNFINISHED } from "../incidents";
 
 const MOST_MARKS = 400;
 
@@ -28,21 +30,9 @@ export type OutageReport = {
   suggestedPreset: PresetName | null;
 };
 
-const UNFINISHED = `EXISTS (
-  SELECT 1 FROM current_delivery WHERE incident_id = incident.id AND status IN ('failed', 'pending', 'delivering'))`;
-
 /** Outages that are still going on, or whose events haven't all arrived yet. Most urgent first. */
-export const openOutages = () => outages(`recovered_at IS NULL OR ${UNFINISHED}`);
-
-/** The latest outages that are completely over. */
-export const settledOutages = (limit: number) => outages(`recovered_at IS NOT NULL AND NOT ${UNFINISHED}`, limit);
-
-/** `condition` is always one of the two above, never user input. */
-async function outages(condition: string, limit = 50): Promise<OutageReport[]> {
-  const found = await db.$queryRawUnsafe<{ id: string }[]>(
-    `SELECT id FROM incident WHERE ${condition} ORDER BY started_at DESC LIMIT ${limit}`,
-  );
-  const reports = await Promise.all(found.map(({ id }) => describeOutage(id)));
+export async function openOutages(): Promise<OutageReport[]> {
+  const reports = await outages(Prisma.sql`recovered_at IS NULL OR ${UNFINISHED}`);
 
   // Outages that need someone come first. Among those, an app that is still down goes
   // before one that is back, because it is still doing damage. Then by how many
@@ -52,6 +42,24 @@ async function outages(condition: string, limit = 50): Promise<OutageReport[]> {
     (a, b) =>
       urgency(b) - urgency(a) || b.customers.length - a.customers.length || b.startedAt.getTime() - a.startedAt.getTime(),
   );
+}
+
+/**
+ * The latest outages that are completely over. One without events has nothing left to
+ * tell: they were caught again in a later outage, or deleted after their keeping time.
+ */
+export const settledOutages = (limit: number) =>
+  outages(
+    Prisma.sql`recovered_at IS NOT NULL AND NOT ${UNFINISHED}
+               AND EXISTS (SELECT FROM current_delivery WHERE incident_id = incident.id)`,
+    limit,
+  );
+
+/** Newest first. */
+async function outages(condition: Prisma.Sql, limit = 50): Promise<OutageReport[]> {
+  const found = await db.$queryRaw<{ id: string }[]>`
+    SELECT id FROM incident WHERE ${condition} ORDER BY started_at DESC LIMIT ${limit}`;
+  return Promise.all(found.map(({ id }) => describeOutage(id)));
 }
 
 async function describeOutage(id: string): Promise<OutageReport> {
