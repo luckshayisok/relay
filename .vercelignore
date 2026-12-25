@@ -2,5 +2,6 @@
 .data
 .env*
 ai/sessions
+ai/private-words.txt
 src/generated
 *.tsbuildinfo

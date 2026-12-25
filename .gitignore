@@ -12,6 +12,7 @@ src/generated/
 .env
 .env.*
 !.env.example
+ai/private-words.txt
 
 .vercel
 .DS_Store
