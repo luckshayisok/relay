@@ -8,7 +8,7 @@ import { viewerTimeZone } from "@/server/viewer";
 import { ButtonLink } from "@/ui/button";
 import { PageHeading } from "@/ui/layout";
 import { EventTable } from "./event-table";
-import { eventsHref, type FilterParams, readParams, toFilter } from "./filter";
+import { eventsHref, type FilterParams, readPage, readParams, toFilter } from "./filter";
 import { Filters } from "./filters";
 
 export const metadata: Metadata = { title: "Events" };
@@ -18,7 +18,7 @@ const PAGE_SIZE = 50;
 export default async function Events({ searchParams }: PageProps<"/events">) {
   const search = await searchParams;
   const params = readParams(search);
-  const page = Math.max(1, Math.floor(Number(search.page)) || 1);
+  const page = readPage(search);
   const filter = toFilter(params, await viewerTimeZone(), currentTime());
 
   const [events, { total, failed }, sources, destinations] = await Promise.all([

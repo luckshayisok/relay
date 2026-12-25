@@ -58,6 +58,15 @@ function offsetAt(at: number, timeZone: string): number {
   return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second) - Math.floor(at / 1000) * 1000;
 }
 
+/**
+ * Whether this is a real day, such as "2026-12-23". Years before 2000 aren't meant:
+ * a date field already says 0002 after the first digit of the year.
+ */
+export function isDay(text: string): boolean {
+  const at = Date.parse(`${text}T00:00:00Z`);
+  return at >= Date.UTC(2000, 0) && new Date(at).toISOString().slice(0, 10) === text;
+}
+
 export function isTimeZone(value: string): boolean {
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });

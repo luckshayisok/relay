@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { eventsHref, readParams, toFilter } from "@/app/(app)/events/filter";
+import { eventsHref, readPage, readParams, toFilter } from "@/app/(app)/events/filter";
 import { describeSubscriptions } from "@/lib/describe-subscriptions";
 import { duration, percent } from "@/lib/format";
 import { layOutJson } from "@/lib/json";
@@ -67,6 +67,19 @@ describe("the event filter in the address", () => {
     expect(params).toMatchObject({ q: "maya@example.com", state: "needs_you", range: "24h" });
     expect(readParams({ state: "constructor", range: "forever", from: "yesterday", q: ["a", "b"] })).toMatchObject({ state: "", range: "", from: "", q: "a" });
     expect(eventsHref({})).toBe("/events");
+  });
+
+  test("a date counts once its year is complete", () => {
+    // The first three are what a date field says while someone types 2026.
+    for (const day of ["0002-12-24", "0020-12-24", "0202-12-24", "2026-13-45", "2026-02-30", "2026", "20260-12-24"]) {
+      expect(readParams({ from: day, to: day })).toMatchObject({ from: "", to: "" });
+    }
+    expect(readParams({ from: "2026-12-24", to: "2028-02-29" })).toMatchObject({ from: "2026-12-24", to: "2028-02-29" });
+  });
+
+  test("asks the database for nothing it can't answer", () => {
+    expect(readParams({ q: "may\0a", destination: "\0" })).toMatchObject({ q: "maya", destination: "" });
+    expect(["3", "0", "-3", "2.7", "abc", "1e309", "99999999999999999999", undefined].map((page) => readPage({ page }))).toEqual([3, 1, 1, 1, 1, 1, 1, 1]);
   });
 
   test("two dates include all of the last day", () => {

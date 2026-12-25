@@ -1,5 +1,5 @@
 import { STATE_FILTERS, type StateFilter } from "@/lib/states";
-import { startOfDay } from "@/lib/when";
+import { isDay, startOfDay } from "@/lib/when";
 import type { EventFilter } from "@/server/queries/events";
 
 /**
@@ -17,26 +17,34 @@ export type FilterParams = {
   outage: string;
 };
 
-export const RANGES = { "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last 7 days", dates: "Between two dates" } as const;
+export const RANGES = { "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last 7 days", dates: "Between dates" } as const;
 const RANGE_HOURS: Record<string, number> = { "1h": 1, "24h": 24, "7d": 168 };
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 24 * 3600 * 1000;
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
+/** One value, minus any null characters. Postgres refuses those. */
+const read = (search: SearchParams, name: string) => String([search[name] ?? ""].flat()[0]).replaceAll("\0", "").slice(0, 200);
+
 /** Anything unknown is ignored rather than refused: a broken link should still show events. */
 export function readParams(search: SearchParams): FilterParams {
-  const one = (name: string) => String([search[name] ?? ""].flat()[0]).slice(0, 200);
+  const one = (name: string) => read(search, name);
   return {
     q: one("q"),
     state: Object.hasOwn(STATE_FILTERS, one("state")) ? one("state") : "",
     source: one("source"),
     range: Object.hasOwn(RANGES, one("range")) ? one("range") : "",
-    from: DAY.test(one("from")) ? one("from") : "",
-    to: DAY.test(one("to")) ? one("to") : "",
+    from: isDay(one("from")) ? one("from") : "",
+    to: isDay(one("to")) ? one("to") : "",
     destination: one("destination"),
     outage: one("outage"),
   };
+}
+
+/** Which page of the list. Whatever can't be one is the first. */
+export function readPage(search: SearchParams): number {
+  const page = Number(read(search, "page"));
+  return Number.isInteger(page) && page >= 1 && page <= 1_000_000 ? page : 1;
 }
 
 export function toFilter(params: FilterParams, timeZone: string, now: number): EventFilter {
