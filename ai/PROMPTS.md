@@ -1,6 +1,6 @@
 # How AI was used
 
-Relay was built in one Claude Code session (desktop app, Claude Opus 5.6) from 23 to 25 December 2026. [sessions/](sessions/) holds it twice: the raw file, and a short version that is quicker to read. The AI also wrote the first draft of every document here, including this one.
+Relay was built in one Claude Code conversation (desktop app, Claude Opus 5.6) from 23 to 25 December 2026. The app kept it as two sessions, because on the 24th the AI was stopped and the last message written anew. The second session starts there, with a summary of the first. [sessions/](sessions/) holds each of them twice: the raw file, and a short version that is quicker to read. The AI also wrote the first draft of every document here, including this one.
 
 ## The prompt that shaped it most
 
@@ -55,8 +55,8 @@ This ruled out the usual dashboard of equal cards and charts. The first screen b
 ## Rules, skills and agents
 
 - [AGENTS.md](../AGENTS.md) is written by Next.js. It tells the AI to read the documentation of the installed version, which is newer than what it learned in training.
-- Two Claude Code skills: `frontend-design`, about avoiding what every generated page looks like, and `dataviz`, which brought the script that measures colours.
-- No other agents. One session did everything.
+- Three Claude Code skills: `frontend-design`, about avoiding what every generated page looks like, `dataviz`, which brought the script that measures colours, and `built-in-browser`, the app's guide to the browser that the AI tested with.
+- No other agents. One conversation did everything.
 
 ## Paxel
 
@@ -64,7 +64,9 @@ Not used. It needs Docker, which isn't on this computer. So there is no report, 
 
 ## What was removed from the sessions
 
-As the assignment asks: e-mail addresses, names, account ids, network addresses, and anything that looks like a key. The app's own bookkeeping lines are gone too, and the encrypted form of the AI's thinking, because nobody can check what is in it. [scripts/export-sessions.mjs](../scripts/export-sessions.mjs) does it, and stops if something is left.
+As the assignment asks: e-mail addresses, names, account ids, network addresses, passwords, and anything that looks like a key. What the account pages at Vercel and Supabase showed is gone too, and so is every picture that isn't known to be harmless, because a picture can't be searched for private words. A note in square brackets says where.
+
+The app's own bookkeeping lines are left out as well, and the encrypted form of the AI's thinking, because nobody can check what is in it. [scripts/export-sessions.mjs](../scripts/export-sessions.mjs) does all this, and stops if something is left. The files end where the export ran, so the steps after it, such as committing them, aren't in there.
 
 ## Still to write, by the person who built this
 
