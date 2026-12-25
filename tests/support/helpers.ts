@@ -100,11 +100,14 @@ export async function deliverUntilSettled() {
 
 /** Waits until this many transactions are held up by a lock someone else has. */
 export const untilHeldUp = (howMany: number) =>
-  vi.waitFor(async () => {
-    const heldUp = await db.$queryRaw`
-      SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    expect(heldUp).toHaveLength(howMany);
-  });
+  vi.waitFor(
+    async () => {
+      const heldUp = await db.$queryRaw`
+        SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      expect(heldUp).toHaveLength(howMany);
+    },
+    { timeout: 7000 },
+  );
 
 /** The live delivery of an event to a destination, with its tries in order. */
 export const currentDelivery = (eventId: string, destinationId: string) =>

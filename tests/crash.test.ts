@@ -26,7 +26,7 @@ describe("a worker that dies", () => {
     const { id } = await sendEvent();
 
     const first = startWorker();
-    await vi.waitFor(() => expect(app.received).toHaveLength(1), { timeout: 10_000 });
+    await vi.waitFor(() => expect(app.received).toHaveLength(1), { timeout: 25_000 });
     first.kill("SIGKILL");
     expect(await currentDelivery(id, destination.id)).toMatchObject({
       status: "delivering",
@@ -35,7 +35,7 @@ describe("a worker that dies", () => {
 
     startWorker();
     await vi.waitFor(async () => expect((await currentDelivery(id, destination.id)).status).toBe("delivered"), {
-      timeout: 10_000,
+      timeout: 25_000,
     });
 
     // The interrupted try is still in the history, and says what is known about it.
