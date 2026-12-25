@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { newId } from "@/lib/ids";
-import { count } from "@/lib/format";
+import { count, number } from "@/lib/format";
 import { RETRY_PRESETS } from "@/lib/retry";
 import { STATE_FILTERS } from "@/lib/states";
 import { SUBSCRIPTION_PATTERN } from "@/lib/subscriptions";
@@ -149,7 +149,7 @@ export async function sendSelectionTo(destinationId: string, selection: Selectio
     const { started, skipped } = await sendToDestination(eventIds, destination.id, REQUESTED_BY);
     wakeWorker();
     if (started === 0) return `${destination.name} already has all of these.`;
-    return `Sending ${count(started, "event")} to ${destination.name}.${skipped ? ` It already had the other ${skipped}.` : ""}`;
+    return `Sending ${count(started, "event")} to ${destination.name}.${skipped ? ` It already had the other ${skipped === 1 ? "one" : number(skipped)}.` : ""}`;
   });
 }
 

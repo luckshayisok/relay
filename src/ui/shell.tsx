@@ -35,14 +35,18 @@ export function TopBar({ needsYou, demo }: { needsYou: number; demo: boolean }) 
               key={href}
               href={href}
               aria-current={isHere(path, href) ? "page" : undefined}
-              className="-mb-px flex items-center gap-2 border-b-2 border-transparent text-soft hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink"
+              className="-mb-px flex items-center gap-2 border-b-2 border-transparent whitespace-nowrap text-soft hover:text-ink aria-[current=page]:border-ink aria-[current=page]:text-ink"
             >
               {label}
               {href === "/needs-you" && needsYou > 0 && <Light count={needsYou} />}
             </Link>
           ))}
         </nav>
-        {demo && <p className="ml-auto self-center text-sm text-soft">Demo with made-up data</p>}
+        {demo && (
+          <p className="ml-auto self-center text-sm whitespace-nowrap text-soft">
+            Demo<span className="md:max-lg:hidden"> with made-up data</span>
+          </p>
+        )}
       </div>
     </header>
   );

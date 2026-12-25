@@ -22,6 +22,8 @@ export const metadata: Metadata = {
   title: "Relay",
   description: "Takes in your webhooks, delivers them to your apps, and accounts for every one.",
   robots: { index: false },
+  // Signed in, this changes when something needs someone. See (app)/layout.tsx.
+  icons: { icon: "/icon.svg" },
 };
 
 export const viewport: Viewport = {

@@ -71,6 +71,6 @@ export default async function NeedsYou() {
 }
 
 function outcome({ total, setAside }: { total: number; setAside: number }): string {
-  if (setAside === 0) return `All ${number(total)} events arrived`;
+  if (setAside === 0) return total === 1 ? "Its event arrived" : `All ${number(total)} events arrived`;
   return `${number(total - setAside)} arrived, ${number(setAside)} set aside`;
 }
