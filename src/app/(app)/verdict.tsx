@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { replayOutage } from "@/app/actions";
-import { count, duration, list, number } from "@/lib/format";
+import { count, downtime, list, number } from "@/lib/format";
 import type { OutageReport, SingleFailure } from "@/server/queries/attention";
 import type { DestinationSummary } from "@/server/queries/destinations";
 import type { Register } from "@/server/queries/overview";
@@ -86,7 +86,8 @@ function judge(situation: Situation): { title: string; body: ReactNode; action?:
         title,
         body: (
           <>
-            {app} hasn’t accepted anything since <Time at={gaveUp.startedAt} as="phrase" />.{" "}
+            {app} {gaveUp.onAndOff ? "has been failing on and off" : "hasn’t accepted anything"} since{" "}
+            <Time at={gaveUp.startedAt} as="phrase" />.{" "}
             {gaveUp.lastFailure?.answer ? `Its last answer was ${gaveUp.lastFailure.answer}.` : gaveUp.lastFailure?.what} Nothing is
             lost, but it has to be working again before {these} can go through.
             {elsewhere}
@@ -96,12 +97,12 @@ function judge(situation: Situation): { title: string; body: ReactNode; action?:
         action: <ButtonLink look="primary" href="/needs-you">See what to do</ButtonLink>,
       };
     }
-    const lasted = duration((gaveUp.recoveredAt.getTime() - gaveUp.startedAt.getTime()) / 1000);
     return {
       title,
       body: (
         <>
-          {app} was down for {lasted} from <Time at={gaveUp.startedAt} as="phrase" />. It came back, but Relay had already{" "}
+          {app} {downtime(gaveUp.startedAt, gaveUp.recoveredAt, gaveUp.onAndOff)} from{" "}
+          <Time at={gaveUp.startedAt} as="phrase" />. It came back, but Relay had already{" "}
           {gaveUp.events.rejected > 0 ? "stopped sending" : "run out of tries for"} {these}.
           {elsewhere}
           {meanwhile}

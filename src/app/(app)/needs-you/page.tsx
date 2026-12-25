@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { count, duration, number } from "@/lib/format";
+import { count, downtime, number } from "@/lib/format";
 import { openOutages, pulse, settledOutages, singleFailures } from "@/server/queries/attention";
 import { ButtonLink } from "@/ui/button";
 import { Time } from "@/ui/clock";
@@ -45,10 +45,10 @@ export default async function NeedsYou() {
           <SectionHeading title="Earlier outages, now over" />
           <Sheet>
             <ul className="divide-y divide-rule">
-              {settled.map(({ id, destination, startedAt, recoveredAt, events }) => (
+              {settled.map(({ id, destination, startedAt, recoveredAt, onAndOff, events }) => (
                 <li key={id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3">
                   <span>
-                    {destination.name} was down for {duration((recoveredAt!.getTime() - startedAt.getTime()) / 1000)}
+                    {destination.name} {downtime(startedAt, recoveredAt!, onAndOff)}
                     <span className="text-soft">
                       , <Time at={startedAt} as="phrase" />
                     </span>

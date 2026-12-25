@@ -26,6 +26,23 @@ export const UNFINISHED = Prisma.sql`EXISTS (
   WHERE incident_id = incident.id AND status IN ('failed', 'pending', 'delivering'))`;
 
 /**
+ * SQL: the app wasn't down for all of `incident`. Between the first failure and the
+ * last, it accepted something. What was already on its way when the first failure
+ * came back doesn't count.
+ */
+export const ON_AND_OFF = Prisma.sql`EXISTS (
+  WITH tries AS (
+    SELECT outcome = 'delivered' AS accepted, started_at, completed_at FROM attempt
+    WHERE destination_id = incident.destination_id
+      AND outcome IN ('delivered', 'http_error', 'timeout', 'network_error')
+      AND started_at BETWEEN incident.started_at AND coalesce(incident.recovered_at, now())
+  )
+  SELECT FROM tries
+  WHERE accepted
+    AND started_at > (SELECT min(completed_at) FROM tries WHERE NOT accepted)
+    AND completed_at < (SELECT max(started_at) FROM tries WHERE NOT accepted))`;
+
+/**
  * Call after a failed try has been written. Returns the outage it belongs to.
  * The caller holds the destination's settle lock, so nothing here can race.
  */

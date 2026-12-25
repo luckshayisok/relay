@@ -4,7 +4,7 @@ import { explain, type Explanation, type Outcome, resultLabel } from "@/lib/expl
 import { earliestGiveUp, presetThatCovers, type PresetName, type RetryPolicy } from "@/lib/retry";
 import { type EventState, stateFromSeverity } from "@/lib/states";
 import { db } from "../db";
-import { UNFINISHED } from "../incidents";
+import { ON_AND_OFF, UNFINISHED } from "../incidents";
 
 const MOST_MARKS = 400;
 
@@ -13,6 +13,8 @@ export type OutageReport = {
   destination: { id: string; name: string; paused: boolean; maxInFlight: number } & RetryPolicy;
   startedAt: Date;
   recoveredAt: Date | null;
+  /** The app accepted something in between, so it wasn't down the whole time. */
+  onAndOff: boolean;
   /** The outage the app is in now, if it came back after this one and then went down again. */
   downAgain: { id: string; startedAt: Date } | null;
   /** What came back, most common first, e.g. "503 Service Unavailable" 118 times. */
@@ -63,8 +65,9 @@ async function outages(condition: Prisma.Sql, limit = 50): Promise<OutageReport[
 }
 
 async function describeOutage(id: string): Promise<OutageReport> {
-  const [incident, [downAgain], [counts], marks, customers, answers, [last], waiting] = await Promise.all([
+  const [incident, [{ onAndOff }], [downAgain], [counts], marks, customers, answers, [last], waiting] = await Promise.all([
     db.incident.findUniqueOrThrow({ where: { id }, include: { destination: true } }),
+    db.$queryRaw<{ onAndOff: boolean }[]>`SELECT ${ON_AND_OFF} AS "onAndOff" FROM incident WHERE id = ${id}`,
     db.$queryRaw<{ id: string; startedAt: Date }[]>`
       SELECT newer.id, newer.started_at AS "startedAt"
       FROM incident newer JOIN incident this USING (destination_id)
@@ -123,6 +126,7 @@ async function describeOutage(id: string): Promise<OutageReport> {
     },
     startedAt,
     recoveredAt,
+    onAndOff,
     downAgain: downAgain ?? null,
     answers: answers.map(({ outcome, status, code, count }) => ({
       label: resultLabel({ outcome, responseStatus: status, errorCode: code, durationMs: null }),

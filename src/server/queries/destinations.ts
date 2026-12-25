@@ -1,6 +1,7 @@
 import { db } from "../db";
+import { ON_AND_OFF } from "../incidents";
 
-export type Health = "paused" | "failing" | "unsteady" | "accepting" | "unused";
+export type Health = "paused" | "failing" | "on_and_off" | "unsteady" | "accepting" | "unused";
 
 export type DestinationSummary = {
   id: string;
@@ -37,6 +38,7 @@ export async function listDestinations(): Promise<DestinationSummary[]> {
         kind: "http" | "simulated";
         paused_at: Date | null;
         failing_since: Date | null;
+        on_and_off: boolean;
         tries: number;
         delivered: number;
         median_ms: number | null;
@@ -47,10 +49,11 @@ export async function listDestinations(): Promise<DestinationSummary[]> {
       }[]
     >`
       SELECT destination.id, destination.name, destination.kind, destination.paused_at,
-             (SELECT started_at FROM incident WHERE destination_id = destination.id AND recovered_at IS NULL) AS failing_since,
+             incident.started_at AS failing_since, ${ON_AND_OFF} AS on_and_off,
              recent.tries, recent.delivered, recent.median_ms, latest.started_at AS last_try_at,
              latest.outcome <> 'delivered' AS last_failed, owed.waiting, owed.needs_you
       FROM destination
+      LEFT JOIN incident ON incident.destination_id = destination.id AND incident.recovered_at IS NULL
       CROSS JOIN LATERAL (
         SELECT count(*)::int AS tries,
                count(*) FILTER (WHERE outcome = 'delivered')::int AS delivered,
@@ -92,7 +95,7 @@ export async function listDestinations(): Promise<DestinationSummary[]> {
     const health: Health = row.paused_at
       ? "paused"
       : row.failing_since
-        ? "failing"
+        ? (row.on_and_off ? "on_and_off" : "failing")
         : row.last_failed === null
           ? "unused"
           : row.last_failed

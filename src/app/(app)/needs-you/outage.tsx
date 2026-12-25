@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { applyRetryPreset, checkOutage, replayOutage, setPaused } from "@/app/actions";
-import { count, duration, number } from "@/lib/format";
+import { count, downtime, duration, number } from "@/lib/format";
 import { guaranteedCoverageSec, RETRY_PRESETS, schedule } from "@/lib/retry";
 import { STATE_LABEL } from "@/lib/states";
 import type { OutageReport } from "@/server/queries/attention";
@@ -16,16 +16,15 @@ import { type Step, Steps } from "./steps";
 
 /** One outage as one problem, however many events it caught. */
 export function Outage({ outage }: { outage: OutageReport }) {
-  const { destination, startedAt, recoveredAt, events, answers, customers, marks } = outage;
+  const { destination, startedAt, recoveredAt, onAndOff, events, answers, customers, marks } = outage;
   const app = destination.name;
-  const lasted = recoveredAt && duration((recoveredAt.getTime() - startedAt.getTime()) / 1000);
 
   return (
     <Sheet>
       <article aria-labelledby={outage.id}>
         <header className="px-4 pt-5 sm:px-6">
           <h2 id={outage.id} className="text-xl">
-            {recoveredAt ? `${app} was down for ${lasted}` : `${app} isn’t accepting events`}
+            {app} {recoveredAt ? downtime(startedAt, recoveredAt, onAndOff) : "isn’t accepting events"}
           </h2>
           <p className="mt-1 text-soft">
             {recoveredAt ? (
@@ -34,7 +33,7 @@ export function Outage({ outage }: { outage: OutageReport }) {
               </>
             ) : (
               <>
-                Since <Time at={startedAt} as="phrase" />, <Since at={startedAt} bare /> so far.{" "}
+                {onAndOff ? "On and off since" : "Since"} <Time at={startedAt} as="phrase" />, <Since at={startedAt} bare /> so far.{" "}
               </>
             )}
             {standing(outage)}
@@ -145,7 +144,7 @@ function stepsFor(outage: OutageReport): Step[] {
       title: `Get ${app} working`,
       body: (
         <>
-          It came back at <Time at={recoveredAt} as="phrase" />, but it hasn’t accepted anything since{" "}
+          It came back at <Time at={recoveredAt} as="phrase" />, but it has been failing again since{" "}
           <Time at={downAgain.startedAt} as="phrase" />.
         </>
       ),
@@ -154,7 +153,7 @@ function stepsFor(outage: OutageReport): Step[] {
   } else if (recoveredAt) {
     steps.push({
       title: `${app} came back`,
-      body: <>The first event got through at <Time at={recoveredAt} as="phrase" />.</>,
+      body: <>It has been accepting events again since <Time at={recoveredAt} as="phrase" />.</>,
       done: true,
     });
   } else {

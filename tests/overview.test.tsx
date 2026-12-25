@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Outage } from "@/app/(app)/needs-you/outage";
 import NeedsYou from "@/app/(app)/needs-you/page";
 import { Verdict } from "@/app/(app)/verdict";
@@ -196,7 +196,50 @@ describe("while an app is down", () => {
     expect(text).toContain("Store API isn’t accepting anything right now, and Relay is holding on to 4 events for it. See what to do");
     expect(text).not.toContain("Replay");
     const [earlier] = await openOutages();
-    expect(read(<Outage outage={earlier} />)).toMatch(/Get Store API working ?It came back at .+, but it hasn’t accepted anything since .+\. ?See what’s wrong now/);
+    expect(read(<Outage outage={earlier} />)).toMatch(/Get Store API working ?It came back at .+, but it has been failing again since .+\. ?See what’s wrong now/);
+  });
+
+  test("an app that goes up and down isn't said to have been down the whole time", async () => {
+    let status = 503;
+    const app = await startApp(() => ({ status }));
+    await addDestination(app.url, { name: "Store API", maxAttempts: 1 });
+    await sendEvents(3);
+    await deliverDue();
+    expect(await listDestinations()).toMatchObject([{ health: "failing" }]);
+
+    status = 200;
+    await sendEvent();
+    await deliverDue();
+    status = 503;
+    await sendEvents(3);
+    await deliverDue();
+    expect(await overview()).toContain("6 events need you. Store API has been failing on and off since");
+    const [outage] = await openOutages();
+    expect(read(<Outage outage={outage} />)).toMatch(/^Store API isn’t accepting events On and off since .+ so far\./);
+    expect(await listDestinations()).toMatchObject([{ health: "on_and_off" }]);
+
+    status = 200;
+    await sendEvent();
+    await deliverDue();
+    expect(await overview()).toContain("6 events need you. Store API was up and down for");
+    await replay(await failedIds(), "selection", "test");
+    await deliverDue();
+    expect(read(await NeedsYou())).toContain("Earlier outages, now over Store API was up and down for");
+  });
+
+  test("an event that was already on its way when the app broke doesn't count as on and off", async () => {
+    const answers = [{ status: 503, delayMs: 500 }, { status: 200 }];
+    const app = await startApp(() => answers.shift() ?? { status: 503 });
+    await addDestination(app.url, { name: "Store API", maxAttempts: 1 });
+    await sendEvent();
+    const slowToFail = deliverDue();
+    await vi.waitFor(() => expect(app.received).toHaveLength(1));
+    await sendEvent();
+    await deliverDue();
+    await slowToFail;
+    await sendEvents(2);
+    await deliverDue();
+    expect(await overview()).toContain("3 events need you. Store API hasn’t accepted anything since");
   });
 
   test("an outage isn't listed any more once its events were caught in a later one", async () => {

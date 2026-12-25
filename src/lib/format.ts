@@ -51,6 +51,10 @@ export function shortDuration(seconds: number): string {
   return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
 }
 
+/** An outage that is over, in words: "was down for 21 minutes". */
+export const downtime = (from: Date, to: Date, onAndOff: boolean) =>
+  `was ${onAndOff ? "up and down" : "down"} for ${duration((to.getTime() - from.getTime()) / 1000)}`;
+
 /** "a", "a and b", "a, b and c". */
 export function list(items: string[]): string {
   if (items.length < 2) return items[0] ?? "";
